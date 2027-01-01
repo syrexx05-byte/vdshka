@@ -11,7 +11,7 @@ local Config = {
         ItemName = "Parrying Dagger",
         Attribute = "LowerBodyStabilize",
         ActiveValue = true,
-        Distance = 5,
+        Distance = 9,
         PollInterval = 0.05,
         ClickDuration = 0.1,
     },
