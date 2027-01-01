@@ -2,6 +2,8 @@
 return function(Config)
     local Workspace = game:GetService("Workspace")
     local styles = {}
+    -- Runtime master switch; never serialized into any profile.
+    local masterEnabled = true
     local highlights = {}
     local killerLabels = {}
 
@@ -58,6 +60,7 @@ return function(Config)
     end
 
     local function findEnabledOwnedTarget(instance)
+        if not masterEnabled then return nil end
         while instance and instance ~= Workspace do
             local owned = ownedByModel[instance]
             local style = owned and styles[highlights[owned]]
@@ -144,7 +147,7 @@ return function(Config)
         h.OutlineColor = outline
         h.FillTransparency = style.FillTransparency
         h.OutlineTransparency = style.OutlineTransparency
-        h.Enabled = style.Enabled
+        h.Enabled = masterEnabled and style.Enabled
     end
 
     local function highlight(obj, kind, heat)
@@ -179,7 +182,7 @@ return function(Config)
             h:GetPropertyChangedSignal("Enabled"):Connect(function()
                 local category = highlights[h]
                 local style = styles[category]
-                if style and style.Enabled and not h.Enabled
+                if masterEnabled and style and style.Enabled and not h.Enabled
                     and h.Parent == obj and ownedByModel[obj] == h then
                     -- A small throttle prevents a feedback loop with another
                     -- script that writes Enabled in its own change callback.
@@ -189,7 +192,7 @@ return function(Config)
                         task.defer(function()
                             local current = styles[highlights[h]]
                             if h.Parent == obj and ownedByModel[obj] == h
-                                and current and current.Enabled and not h.Enabled then
+                                and masterEnabled and current and current.Enabled and not h.Enabled then
                                 h.Enabled = true
                             end
                         end)
@@ -260,14 +263,14 @@ return function(Config)
         end
         billboard.ProgressText.Text = string.format("%d%%", math.floor(progress))
         local style = styles.Generator
-        billboard.Enabled = style.Enabled and style.ProgressEnabled ~= false
+        billboard.Enabled = masterEnabled and style.Enabled and style.ProgressEnabled ~= false
     end
 
     local function refreshCategory(kind)
         if kind == "Generator" then
             for model, billboard in generatorLabels do
                 if billboard.Parent and model.Parent then
-                    billboard.Enabled = styles.Generator.Enabled and styles.Generator.ProgressEnabled ~= false
+                    billboard.Enabled = masterEnabled and styles.Generator.Enabled and styles.Generator.ProgressEnabled ~= false
                 else
                     removeGeneratorProgress(model)
                 end
@@ -275,7 +278,7 @@ return function(Config)
         end
         if kind == "Killer" then
             for character, billboard in killerLabels do
-                if billboard.Parent then billboard.Enabled = styles.Killer.Enabled
+                if billboard.Parent then billboard.Enabled = masterEnabled and styles.Killer.Enabled
                 else killerLabels[character] = nil end
             end
         end
@@ -291,7 +294,15 @@ return function(Config)
     end
 
 
+    local function setMasterEnabled(enabled)
+        masterEnabled = enabled == true
+        for kind in styles do refreshCategory(kind) end
+        syncAllForeign()
+    end
+
     return {
+        GetMasterEnabled = function() return masterEnabled end,
+        SetMasterEnabled = setMasterEnabled,
         Styles = styles,
         Highlights = highlights,
         OwnedByModel = ownedByModel,
