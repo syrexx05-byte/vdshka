@@ -1,5 +1,6 @@
 -- Owns Highlight instances, their styles, and registered labels.
 return function(Config)
+    local Workspace = game:GetService("Workspace")
     local styles = {}
     local highlights = {}
     local killerLabels = {}
@@ -26,6 +27,69 @@ return function(Config)
 
     local function isOurHighlight(h)
         return ownedInstances[h] == true
+    end
+
+    -- Track only Highlight instances. Remove a foreign one only when its
+    -- target (or the target's ancestor) has an overlay owned by this service.
+    local foreignHighlights = {}
+
+    local function clearForeignWatch(h)
+        local connections = foreignHighlights[h]
+        if not connections then return end
+        foreignHighlights[h] = nil
+        for _, connection in connections do connection:Disconnect() end
+    end
+
+    local function findOwnedTarget(instance)
+        while instance and instance ~= Workspace do
+            if ownedByModel[instance] then return instance end
+            instance = instance.Parent
+        end
+    end
+
+    local function removeForeignIfCompeting(h)
+        if isOurHighlight(h) or not h.Parent or not h:IsDescendantOf(Workspace) then
+            return
+        end
+        -- A Highlight may be parented elsewhere and still adorn our object.
+        local target = findOwnedTarget(h.Adornee) or findOwnedTarget(h.Parent)
+        if target then
+            clearForeignWatch(h)
+            h:Destroy()
+        end
+    end
+
+    local function watchForeign(h)
+        if not h:IsA("Highlight") or isOurHighlight(h) or foreignHighlights[h] then return end
+        foreignHighlights[h] = {
+            h:GetPropertyChangedSignal("Adornee"):Connect(function()
+                removeForeignIfCompeting(h)
+            end),
+            h.AncestryChanged:Connect(function()
+                if not h:IsDescendantOf(Workspace) then clearForeignWatch(h)
+                else removeForeignIfCompeting(h) end
+            end),
+            h.Destroying:Connect(function() clearForeignWatch(h) end),
+        }
+        removeForeignIfCompeting(h)
+    end
+
+    Workspace.DescendantAdded:Connect(watchForeign)
+    for _, instance in Workspace:GetDescendants() do
+        if instance:IsA("Highlight") then watchForeign(instance) end
+    end
+
+    local function removeForeignForNewTarget(target)
+        -- Scan the known highlight index only when we create an owned overlay,
+        -- not on every frame or every progress update.
+        for h in foreignHighlights do
+            removeForeignIfCompeting(h)
+        end
+        for _, instance in target:GetDescendants() do
+            if instance:IsA("Highlight") and not isOurHighlight(instance) then
+                removeForeignIfCompeting(instance)
+            end
+        end
     end
 
     local function destroyOwnedHighlight(h)
@@ -73,6 +137,11 @@ return function(Config)
             ownedByModel[obj] = h
             ownedInstances[h] = true
             highlights[h] = kind
+            removeForeignForNewTarget(obj)
+            h.Destroying:Connect(function()
+                if ownedByModel[obj] == h then ownedByModel[obj] = nil end
+                highlights[h] = nil
+            end)
             h:SetAttribute("Category", kind)
             if heat ~= nil then h:SetAttribute("Heat", heat) end
             applyStyle(h, kind)
@@ -81,8 +150,7 @@ return function(Config)
             h:GetPropertyChangedSignal("Enabled"):Connect(function()
                 local category = highlights[h]
                 local style = styles[category]
-                if (category == "Survivors" or category == "Killer" or category == "SCP")
-                    and style and style.Enabled and not h.Enabled
+                if style and style.Enabled and not h.Enabled
                     and h.Parent == obj and ownedByModel[obj] == h then
                     -- A small throttle prevents a feedback loop with another
                     -- script that writes Enabled in its own change callback.
@@ -159,7 +227,7 @@ return function(Config)
             billboard.Adornee = adornee
             local bounds, size = model:GetBoundingBox()
             billboard.StudsOffsetWorldSpace = bounds.Position - adornee.Position
-                + Vector3.new(0, size.Y / 2 + 0.6, 0)
+                + Vector3.new(0, size.Y * 0.25, 0)
         end
         billboard.ProgressText.Text = string.format("%d%%", math.floor(progress))
         local style = styles.Generator
@@ -207,4 +275,3 @@ return function(Config)
         RemoveGeneratorProgress = removeGeneratorProgress,
     }
 end
-
