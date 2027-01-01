@@ -81,7 +81,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         Active = true,
     })
     round(header, 8)
-    local title = label(header, "HIGHLIGHT SETTINGS", 12, 0, 300, 36)
+    local title = label(header, "Шо ты голова?", 12, 0, 300, 36)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 14
     local dragLabel = label(header, "DRAG", 410, 0, 52, 36, theme.Muted)
