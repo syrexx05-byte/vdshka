@@ -6,6 +6,7 @@ local Config = {
     GeneratorHotEnabled = true,
     GeneratorProgressEnabled = true,
     PlayerNamesEnabled = false,
+    PlayerDistanceEnabled = false,
     DaggerEnabled = false,
     Dagger = {
         ItemName = "Parrying Dagger",
