@@ -486,21 +486,55 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
     optionInfo.Visible = false
 
     local distanceCard = make("Frame", panel, {
-        Position = UDim2.fromOffset(176, 217),
-        Size = UDim2.new(1, -188, 0, 54),
+        Position = UDim2.fromOffset(176, 145),
+        Size = UDim2.new(1, -188, 0, 192),
         BackgroundColor3 = theme.Card,
         BorderSizePixel = 0,
         Visible = false,
     })
     round(distanceCard)
-    label(distanceCard, "Distance (studs)", 10, 0, 150, 54)
-    local distanceInput = field(distanceCard, 170, 13, 90, 28)
-    distanceInput.Position = UDim2.new(1, -100, 0, 13)
+    label(distanceCard, "Distance (studs)", 10, 0, 150, 48)
+    local distanceInput = field(distanceCard, 170, 10, 90, 28)
+    distanceInput.Position = UDim2.new(1, -100, 0, 10)
     distanceInput.PlaceholderText = "0–100"
     distanceInput.FocusLost:Connect(function()
         local value = tonumber((distanceInput.Text:gsub(",", ".")))
         if value then Store:SetDaggerDistance(value) end
         distanceInput.Text = tostring(Store.DaggerDistance)
+    end)
+    label(distanceCard, "Facing Angle (°)", 10, 48, 150, 48)
+    local angleInput = field(distanceCard, 170, 58, 90, 28)
+    angleInput.Position = UDim2.new(1, -100, 0, 58)
+    angleInput.PlaceholderText = "0–180"
+    angleInput.FocusLost:Connect(function()
+        local value = tonumber((angleInput.Text:gsub(",", ".")))
+        if value then Store:SetDaggerFacingAngle(value) end
+        angleInput.Text = tostring(Store.DaggerFacingAngle)
+    end)
+    label(distanceCard, "Show Cone", 10, 96, 150, 48)
+    local coneToggle = make("TextButton", distanceCard, {
+        Position = UDim2.new(1, -100, 0, 106), Size = UDim2.fromOffset(90, 28),
+        BorderSizePixel = 0, TextColor3 = theme.Text,
+        Font = Enum.Font.GothamBold, TextSize = 12,
+    })
+    round(coneToggle)
+    local function refreshConeToggle()
+        coneToggle.Text = Store.DaggerConeEnabled and "ON" or "OFF"
+        coneToggle.BackgroundColor3 = Store.DaggerConeEnabled and theme.On or theme.Off
+    end
+    coneToggle.Activated:Connect(function()
+        Store.DaggerConeEnabled = not Store.DaggerConeEnabled
+        refreshConeToggle()
+        queueConfigSave()
+    end)
+    label(distanceCard, "Cone Transparency", 10, 144, 155, 48)
+    local coneTransparencyInput = field(distanceCard, 170, 154, 90, 28)
+    coneTransparencyInput.Position = UDim2.new(1, -100, 0, 154)
+    coneTransparencyInput.PlaceholderText = "0–1"
+    coneTransparencyInput.FocusLost:Connect(function()
+        local value = tonumber((coneTransparencyInput.Text:gsub(",", ".")))
+        if value then Store:SetDaggerConeTransparency(value) end
+        coneTransparencyInput.Text = tostring(Store.DaggerConeTransparency)
     end)
 
     refreshColorEditors = function()
@@ -526,10 +560,15 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
         fillCard.Visible = not isOption
         outlineCard.Visible = not isOption
         optionInfo.Visible = isOption
+        optionInfo.Position = UDim2.fromOffset(178, kind == "Dagger" and 111 or 145)
+        optionInfo.Size = UDim2.new(1, -190, 0, kind == "Dagger" and 29 or 90)
         distanceCard.Visible = kind == "Dagger"
         if kind == "Dagger" then
-            optionInfo.Text = "Playtest only. Set distance in studs below."
+            optionInfo.Text = "Playtest sector settings"
             distanceInput.Text = tostring(Store.DaggerDistance)
+            angleInput.Text = tostring(Store.DaggerFacingAngle)
+            coneTransparencyInput.Text = tostring(Store.DaggerConeTransparency)
+            refreshConeToggle()
         elseif kind == "Player Names" then
             optionInfo.Text = "Show player usernames above their characters. Independent of highlight colors."
         elseif kind == "Player Distance" then
