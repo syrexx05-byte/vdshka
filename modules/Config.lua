@@ -14,6 +14,8 @@ local Config = {
         ActiveValue = true,
         Distance = 9,
         FacingAngle = 45,
+        WindupDuration = 0.2,
+        AttackWindow = 0.8,
         PollInterval = 0.05,
         ClickDuration = 0.1,
     },
