@@ -137,17 +137,46 @@ return function(Config, Store, HighlightService)
             local character = player.Character
             local kind = kindFor(player)
             updateName(player, character, kind, namesEnabled)
-            if character then
-                local active = kind == "Killer"
-                    and character:GetAttribute(dagger.Attribute) == dagger.ActiveValue
+           if character then
+    local value = character:GetAttribute(dagger.Attribute)
+    local active = kind == "Killer"
+        and value == dagger.ActiveValue
+
+                print("[Dagger] Player:", player.Name, "Team:", kind)
+                print("[Dagger] Attribute:", value, "Active:", active)
+            
                 if not active then
                     handled[character] = nil
-                elseif equipped and not handled[character] and isAlive(character) then
+                    print("[Dagger] Not active")
+                elseif not equipped then
+                    print("[Dagger] Dagger not equipped")
+                elseif handled[character] then
+                    print("[Dagger] Already handled")
+                elseif not isAlive(character) then
+                    print("[Dagger] Killer not alive")
+                else
                     local root = getRoot(character)
-                    if root and (myRoot.Position - root.Position).Magnitude <= dagger.Distance then
-                        if clickOnce() then handled[character] = true end
+                    if not root then
+                        print("[Dagger] Root not found")
+                    else
+                        local distance = (myRoot.Position - root.Position).Magnitude
+                        print("[Dagger] Distance:", distance, "Max:", dagger.Distance)
+            
+                        if distance <= dagger.Distance then
+                            print("[Dagger] Attempting click")
+                            if clickOnce() then
+                                handled[character] = true
+                                print("[Dagger] Click requested")
+                            else
+                                print("[Dagger] Click rejected")
+                            end
+                        else
+                            print("[Dagger] Too far")
+                        end
                     end
                 end
+            else
+                print("[Dagger] Character not found")
             end
         end
     end)
