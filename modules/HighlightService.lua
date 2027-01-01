@@ -30,6 +30,9 @@ return function(Config)
     local borrowed = {}
     local heatByHighlight = setmetatable({}, { __mode = "k" })
     local lastNativeSearch = setmetatable({}, { __mode = "k" })
+    local targetIntent = setmetatable({}, { __mode = "k" })
+    local highlight
+    local requestNativeReview = function() end
     local container = Instance.new("Folder")
     container.Name = "VDVisibleHighlights"
     container.Parent = Workspace
@@ -100,15 +103,22 @@ return function(Config)
         local record = { Suppressed = false, Writing = false, Connections = {} }
         foreignHighlights[h] = record
         record.Connections = {
-            h:GetPropertyChangedSignal("Adornee"):Connect(function() syncForeign(h) end),
+            h:GetPropertyChangedSignal("Adornee"):Connect(function()
+                syncForeign(h)
+                requestNativeReview(h)
+            end),
             h:GetPropertyChangedSignal("Enabled"):Connect(function() syncForeign(h) end),
             h.AncestryChanged:Connect(function()
                 if not h:IsDescendantOf(Workspace) then clearForeignWatch(h, true)
-                else syncForeign(h) end
+                else
+                    syncForeign(h)
+                    requestNativeReview(h)
+                end
             end),
             h.Destroying:Connect(function() clearForeignWatch(h, false) end),
         }
         syncForeign(h)
+        requestNativeReview(h)
     end
 
     local function syncAllForeign()
@@ -134,39 +144,61 @@ return function(Config)
             and (h.Parent == container or (borrowed[h] ~= nil and h.Parent ~= nil))
     end
 
-    -- When a Hook, Generator or player character has a native Highlight, temporarily
-    -- borrow that same instance. Competing sibling highlights can render
-    -- incorrectly even when one is disabled.
+    -- Every tracked category can borrow its native Highlight instead of
+    -- competing with it. Never take a native overlay from a separately
+    -- tracked nested target (e.g. a Barrier inside a Window's Bottom).
     local borrowProperties = {
         "Enabled", "FillColor", "OutlineColor",
         "FillTransparency", "OutlineTransparency", "DepthMode", "Adornee",
     }
 
-    local function findNativeHighlight(obj, kind)
-        local playerKind = kind == "Survivors" or kind == "Killer"
-        if kind ~= "Hook" and kind ~= "Generator" and not playerKind then return nil end
-        local preferred = kind == "Generator" and obj:FindFirstChild("GeneratorBody", true) or obj
-        local function search(target)
-            if not target then return nil end
-            for _, child in target:GetChildren() do
-                if child:IsA("Highlight") and not isOurHighlight(child) then return child end
-            end
-            for _, child in target:GetDescendants() do
-                if child:IsA("Highlight") and not isOurHighlight(child) then
-                    local adorn = child.Adornee or child.Parent
-                    if adorn == obj or adorn == target then return child end
+    local function independentlyTracked(instance, root)
+        while instance and instance ~= root do
+            if ownedByModel[instance] then return true end
+            if instance:IsA("Model") then
+                local name = instance.Name:lower()
+                if Config.Names[name] or Config.WorkspaceObjects[name]
+                    or instance.Name == Config.Window.Barrier then return true end
+                for fragment in Config.Contains do
+                    if name:find(fragment, 1, true) then return true end
                 end
             end
+            instance = instance.Parent
         end
-        local native = search(preferred) or (preferred ~= obj and search(obj) or nil)
-        if native or not playerKind then return native end
-        -- Some character effects store their Highlight under a body part.
-        -- Borrow it only if it actually targets something in this character.
-        for _, child in obj:GetDescendants() do
-            if child:IsA("Highlight") and not isOurHighlight(child) then
-                local adorn = child.Adornee or child.Parent
-                if adorn and (adorn == obj or adorn:IsDescendantOf(obj)) then return child end
+        return false
+    end
+
+    local function findNativeHighlight(obj, kind)
+        local preferred = kind == "Generator" and obj:FindFirstChild("GeneratorBody", true) or obj
+
+        local function usable(child, exactOnly)
+            if not child:IsA("Highlight") or isOurHighlight(child) or not child.Parent then return false end
+            local adorn = child.Adornee or child.Parent
+            if not adorn then return false end
+            if adorn == obj or adorn == preferred then return true end
+            if exactOnly then return false end
+            return adorn:IsDescendantOf(obj) and child:IsDescendantOf(obj)
+                and not independentlyTracked(adorn, obj)
+        end
+
+        -- Prefer exact/native targets before considering nested geometry.
+        for _, child in preferred:GetChildren() do
+            if usable(child, true) then return child end
+        end
+        if preferred ~= obj then
+            for _, child in obj:GetChildren() do
+                if usable(child, true) then return child end
             end
+        end
+        for _, child in obj:GetDescendants() do
+            if usable(child, true) then return child end
+        end
+        -- A game's overlay can be parented elsewhere with an explicit Adornee.
+        for child in foreignHighlights do
+            if child.Adornee and usable(child, true) then return child end
+        end
+        for _, child in obj:GetDescendants() do
+            if usable(child, false) then return child end
         end
     end
 
@@ -256,8 +288,15 @@ return function(Config)
         h.Enabled = enabled
     end
 
-    local function highlight(obj, kind, heat, forceNativeSearch)
+    highlight = function(obj, kind, heat, forceNativeSearch)
         if not (obj:IsA("Model") or obj:IsA("BasePart")) or not styles[kind] then return end
+        local intent = targetIntent[obj]
+        if not intent then
+            intent = {}
+            targetIntent[obj] = intent
+        end
+        intent.Kind = kind
+        if heat ~= nil then intent.Heat = heat end
         local h = ownedByModel[obj]
         if h and not isAttached(h, obj) then
             destroyOwnedHighlight(h)
@@ -266,11 +305,10 @@ return function(Config)
         end
         local native
         if not (h and borrowed[h]) then
-            local playerKind = kind == "Survivors" or kind == "Killer"
             local now = os.clock()
-            -- Player overlays are refreshed each frame; avoid rescanning
-            -- their entire character each frame. A late highlight forces a scan.
-            if not playerKind or not h or forceNativeSearch or now - (lastNativeSearch[obj] or -math.huge) >= 0.5 then
+            -- Avoid repeatedly scanning any target; a late native overlay
+            -- requests an immediate scan through the shared workspace listener.
+            if not h or forceNativeSearch or now - (lastNativeSearch[obj] or -math.huge) >= 0.5 then
                 lastNativeSearch[obj] = now
                 native = findNativeHighlight(obj, kind)
             end
@@ -311,6 +349,17 @@ return function(Config)
                 heatByHighlight[h] = nil
                 unregisterBorrowed(h, record, false)
                 syncAllForeign()
+                -- If a native overlay is genuinely destroyed while the target
+                -- is still active, recreate our fallback. Players are handled
+                -- by PlayerTracker, which also checks their current team.
+                task.defer(function()
+                    local current = targetIntent[obj]
+                    if current ~= intent or ownedByModel[obj] or not obj:IsDescendantOf(Workspace) then return end
+                    if current.Kind == "Killer" or current.Kind == "Survivors" then return end
+                    if current.Kind == "Generator" and (tonumber(obj:GetAttribute(Config.Attributes.Progress)) or 0) >= 100 then return end
+                    if current.Kind == "Pallet" and obj:GetAttribute(Config.Attributes.Broken) == "Broken" then return end
+                    highlight(obj, current.Kind, current.Heat, true)
+                end)
             end))
             syncForeignForNewTarget(obj)
         end
@@ -382,7 +431,31 @@ return function(Config)
         return h
     end
 
+    local pendingReview = setmetatable({}, { __mode = "k" })
+    requestNativeReview = function(native)
+        if pendingReview[native] then return end
+        pendingReview[native] = true
+        task.defer(function()
+            pendingReview[native] = nil
+            if isOurHighlight(native) or not native.Parent or not foreignHighlights[native] then return end
+            local target = native.Adornee or native.Parent
+            while target and target ~= Workspace do
+                local owned = ownedByModel[target]
+                if owned then
+                    local intent = targetIntent[target]
+                    if intent and not borrowed[owned] then
+                        highlight(target, intent.Kind, intent.Heat, true)
+                    end
+                    return
+                end
+                target = target.Parent
+            end
+        end)
+    end
+
     local function removeHighlight(obj)
+        targetIntent[obj] = nil
+        lastNativeSearch[obj] = nil
         local h = ownedByModel[obj]
         if h then
             ownedByModel[obj] = nil
