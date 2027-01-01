@@ -80,7 +80,7 @@ return function(Config, HighlightService, MapTracker)
         end
 
         billboard.Adornee = head
-        billboard.Enabled = styles.Killer.Enabled
+        billboard.Enabled = HighlightService.GetMasterEnabled() and styles.Killer.Enabled
         local maskLabel = billboard.MaskText
         local abilityLabel = billboard.AbilityText
         maskLabel.Visible = text and true or false
