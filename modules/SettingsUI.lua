@@ -7,6 +7,8 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
     local styles = HighlightService.Styles
     local refreshCategory = HighlightService.RefreshCategory
 
+    local titleLabel = "я седня покакал прикинь😣"
+    
     local gui = Instance.new("ScreenGui")
     gui.Name = "HighlightSettings"
     gui.ResetOnSpawn = false
@@ -81,7 +83,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
         Active = true,
     })
     round(header, 8)
-    local title = label(header, "шо ты? 😎", 12, 0, 300, 36)
+    local title = label(header, titleLabel, 12, 0, 300, 36)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 14
     local dragLabel = label(header, "DRAG", 410, 0, 52, 36, theme.Muted)
