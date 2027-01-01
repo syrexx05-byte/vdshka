@@ -6,7 +6,7 @@ return function(Config, Store, HighlightService)
     local localPlayer = Players.LocalPlayer
     local dagger = Config.Dagger
 
-        local labels = {}
+    local labels = {}
     local handled = setmetatable({}, { __mode = "k" })
     local virtualInput
     local clickInFlight = false
