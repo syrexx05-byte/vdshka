@@ -29,49 +29,80 @@ return function(Config)
         return ownedInstances[h] == true
     end
 
-    -- Track only Highlight instances. Remove a foreign one only when its
-    -- target (or the target's ancestor) has an overlay owned by this service.
+    -- Foreign overlays are never destroyed. Suspend them only while an
+    -- enabled, owned overlay competes with them; restore their prior state.
     local foreignHighlights = {}
 
-    local function clearForeignWatch(h)
-        local connections = foreignHighlights[h]
-        if not connections then return end
-        foreignHighlights[h] = nil
-        for _, connection in connections do connection:Disconnect() end
+    local function setForeignEnabled(h, record, value)
+        if h.Enabled == value then return end
+        record.Writing = true
+        h.Enabled = value
+        record.Writing = false
     end
 
-    local function findOwnedTarget(instance)
+    local function releaseForeign(h, record)
+        if not record.Suppressed then return end
+        record.Suppressed = false
+        -- Restore an overlay that was originally enabled or that the game
+        -- attempted to enable while it was temporarily suppressed.
+        setForeignEnabled(h, record, record.RestoreEnabled == true)
+        record.RestoreEnabled = nil
+    end
+
+    local function clearForeignWatch(h, restore)
+        local record = foreignHighlights[h]
+        if not record then return end
+        foreignHighlights[h] = nil
+        for _, connection in record.Connections do connection:Disconnect() end
+        if restore and h.Parent then releaseForeign(h, record) end
+    end
+
+    local function findEnabledOwnedTarget(instance)
         while instance and instance ~= Workspace do
-            if ownedByModel[instance] then return instance end
+            local owned = ownedByModel[instance]
+            local style = owned and styles[highlights[owned]]
+            if style and style.Enabled then return instance end
             instance = instance.Parent
         end
     end
 
-    local function removeForeignIfCompeting(h)
-        if isOurHighlight(h) or not h.Parent or not h:IsDescendantOf(Workspace) then
-            return
-        end
-        -- A Highlight may be parented elsewhere and still adorn our object.
-        local target = findOwnedTarget(h.Adornee) or findOwnedTarget(h.Parent)
+    local function syncForeign(h)
+        local record = foreignHighlights[h]
+        if not record or record.Writing or isOurHighlight(h) then return end
+        if not h.Parent or not h:IsDescendantOf(Workspace) then return end
+        local target = findEnabledOwnedTarget(h.Adornee) or findEnabledOwnedTarget(h.Parent)
         if target then
-            clearForeignWatch(h)
-            h:Destroy()
+            if not record.Suppressed then
+                record.RestoreEnabled = h.Enabled
+                record.Suppressed = true
+            elseif h.Enabled then
+                record.RestoreEnabled = true
+            end
+            setForeignEnabled(h, record, false)
+        else
+            releaseForeign(h, record)
         end
     end
 
     local function watchForeign(h)
-        if not h:IsA("Highlight") or isOurHighlight(h) or foreignHighlights[h] then return end
-        foreignHighlights[h] = {
-            h:GetPropertyChangedSignal("Adornee"):Connect(function()
-                removeForeignIfCompeting(h)
-            end),
+        if not h:IsA("Highlight") or isOurHighlight(h) then return end
+        if foreignHighlights[h] then syncForeign(h) return end
+        local record = { Suppressed = false, Writing = false, Connections = {} }
+        foreignHighlights[h] = record
+        record.Connections = {
+            h:GetPropertyChangedSignal("Adornee"):Connect(function() syncForeign(h) end),
+            h:GetPropertyChangedSignal("Enabled"):Connect(function() syncForeign(h) end),
             h.AncestryChanged:Connect(function()
-                if not h:IsDescendantOf(Workspace) then clearForeignWatch(h)
-                else removeForeignIfCompeting(h) end
+                if not h:IsDescendantOf(Workspace) then clearForeignWatch(h, true)
+                else syncForeign(h) end
             end),
-            h.Destroying:Connect(function() clearForeignWatch(h) end),
+            h.Destroying:Connect(function() clearForeignWatch(h, false) end),
         }
-        removeForeignIfCompeting(h)
+        syncForeign(h)
+    end
+
+    local function syncAllForeign()
+        for h in foreignHighlights do syncForeign(h) end
     end
 
     Workspace.DescendantAdded:Connect(watchForeign)
@@ -79,15 +110,11 @@ return function(Config)
         if instance:IsA("Highlight") then watchForeign(instance) end
     end
 
-    local function removeForeignForNewTarget(target)
-        -- Scan the known highlight index only when we create an owned overlay,
-        -- not on every frame or every progress update.
-        for h in foreignHighlights do
-            removeForeignIfCompeting(h)
-        end
+    local function syncForeignForNewTarget(target)
+        syncAllForeign()
         for _, instance in target:GetDescendants() do
             if instance:IsA("Highlight") and not isOurHighlight(instance) then
-                removeForeignIfCompeting(instance)
+                watchForeign(instance)
             end
         end
     end
@@ -100,6 +127,7 @@ return function(Config)
         -- Keep the weak ownership marker until the instance itself is collected,
         -- including during deferred DescendantAdded/Removing callbacks.
         h:Destroy()
+        syncAllForeign()
     end
 
     local function applyStyle(h, kind)
@@ -137,10 +165,11 @@ return function(Config)
             ownedByModel[obj] = h
             ownedInstances[h] = true
             highlights[h] = kind
-            removeForeignForNewTarget(obj)
+            syncForeignForNewTarget(obj)
             h.Destroying:Connect(function()
                 if ownedByModel[obj] == h then ownedByModel[obj] = nil end
                 highlights[h] = nil
+                syncAllForeign()
             end)
             h:SetAttribute("Category", kind)
             if heat ~= nil then h:SetAttribute("Heat", heat) end
@@ -258,6 +287,7 @@ return function(Config)
                 applyStyle(h, kind)
             end
         end
+        syncAllForeign()
     end
 
 
@@ -267,6 +297,7 @@ return function(Config)
         OwnedByModel = ownedByModel,
         KillerLabels = killerLabels,
         IsOurHighlight = isOurHighlight,
+        SyncForeignHighlight = watchForeign,
         ApplyStyle = applyStyle,
         Highlight = highlight,
         RemoveHighlight = removeHighlight,
