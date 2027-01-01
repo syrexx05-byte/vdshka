@@ -29,6 +29,7 @@ return function(Config)
     local ownerByHighlight = setmetatable({}, { __mode = "k" })
     local borrowed = {}
     local heatByHighlight = setmetatable({}, { __mode = "k" })
+    local lastNativeSearch = setmetatable({}, { __mode = "k" })
     local container = Instance.new("Folder")
     container.Name = "VDVisibleHighlights"
     container.Parent = Workspace
@@ -133,16 +134,17 @@ return function(Config)
             and (h.Parent == container or (borrowed[h] ~= nil and h.Parent ~= nil))
     end
 
-    -- When Hook or Generator already has a native Highlight, temporarily
+    -- When a Hook, Generator or player character has a native Highlight, temporarily
     -- borrow that same instance. Competing sibling highlights can render
     -- incorrectly even when one is disabled.
     local borrowProperties = {
         "Enabled", "FillColor", "OutlineColor",
-        "FillTransparency", "OutlineTransparency", "DepthMode",
+        "FillTransparency", "OutlineTransparency", "DepthMode", "Adornee",
     }
 
     local function findNativeHighlight(obj, kind)
-        if kind ~= "Hook" and kind ~= "Generator" then return nil end
+        local playerKind = kind == "Survivors" or kind == "Killer"
+        if kind ~= "Hook" and kind ~= "Generator" and not playerKind then return nil end
         local preferred = kind == "Generator" and obj:FindFirstChild("GeneratorBody", true) or obj
         local function search(target)
             if not target then return nil end
@@ -156,7 +158,16 @@ return function(Config)
                 end
             end
         end
-        return search(preferred) or (preferred ~= obj and search(obj) or nil)
+        local native = search(preferred) or (preferred ~= obj and search(obj) or nil)
+        if native or not playerKind then return native end
+        -- Some character effects store their Highlight under a body part.
+        -- Borrow it only if it actually targets something in this character.
+        for _, child in obj:GetDescendants() do
+            if child:IsA("Highlight") and not isOurHighlight(child) then
+                local adorn = child.Adornee or child.Parent
+                if adorn and (adorn == obj or adorn:IsDescendantOf(obj)) then return child end
+            end
+        end
     end
 
     local function restoreBorrowed(h, record)
@@ -223,7 +234,13 @@ return function(Config)
                 OutlineTransparency = style.OutlineTransparency,
                 DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
                 Enabled = true,
+                Adornee = record.Original.Adornee,
             }
+            -- For characters, use the full character during our overlay.
+            -- The native Adornee (including nil) is restored afterward.
+            if kind == "Survivors" or kind == "Killer" then
+                record.Desired.Adornee = ownerByHighlight[h]
+            end
             record.Writing = true
             for _, property in borrowProperties do
                 local desired = record.Desired[property]
@@ -239,7 +256,7 @@ return function(Config)
         h.Enabled = enabled
     end
 
-    local function highlight(obj, kind, heat)
+    local function highlight(obj, kind, heat, forceNativeSearch)
         if not (obj:IsA("Model") or obj:IsA("BasePart")) or not styles[kind] then return end
         local h = ownedByModel[obj]
         if h and not isAttached(h, obj) then
@@ -247,7 +264,17 @@ return function(Config)
             ownedByModel[obj] = nil
             h = nil
         end
-        local native = not (h and borrowed[h]) and findNativeHighlight(obj, kind) or nil
+        local native
+        if not (h and borrowed[h]) then
+            local playerKind = kind == "Survivors" or kind == "Killer"
+            local now = os.clock()
+            -- Player overlays are refreshed each frame; avoid rescanning
+            -- their entire character each frame. A late highlight forces a scan.
+            if not playerKind or not h or forceNativeSearch or now - (lastNativeSearch[obj] or -math.huge) >= 0.5 then
+                lastNativeSearch[obj] = now
+                native = findNativeHighlight(obj, kind)
+            end
+        end
         if native then
             if h then destroyOwnedHighlight(h) end
             clearForeignWatch(native, true)
