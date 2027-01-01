@@ -138,7 +138,18 @@ return function(Config, HighlightService)
         end
 
         session.Added = map.DescendantAdded:Connect(function(obj)
-            if obj:IsA("Highlight") then return end
+            if obj:IsA("Highlight") then
+                if isOurHighlight(obj) then return end
+                -- A native highlight may replicate after its model.
+                local ancestor = obj.Parent
+                while ancestor and ancestor ~= map do
+                    local kind = found[ancestor]
+                    if kind == "Generator" then updateGenerator(ancestor) break end
+                    if kind == "Hook" then highlight(ancestor, kind) break end
+                    ancestor = ancestor.Parent
+                end
+                return
+            end
 
             collect(obj, found)
 
@@ -186,6 +197,22 @@ return function(Config, HighlightService)
         end)
 
         session.Removing = map.DescendantRemoving:Connect(function(obj)
+            if obj:IsA("Highlight") then
+                local ancestor = obj.Parent
+                while ancestor and ancestor ~= map do
+                    local kind = found[ancestor]
+                    if kind == "Generator" or kind == "Hook" then
+                        local target = ancestor
+                        task.defer(function()
+                            if not sessions[map] or not target:IsDescendantOf(map) then return end
+                            if kind == "Generator" then updateGenerator(target)
+                            else highlight(target, kind) end
+                        end)
+                        break
+                    end
+                    ancestor = ancestor.Parent
+                end
+            end
             local connection = session.Watched[obj]
             if connection then
                 connection:Disconnect()
