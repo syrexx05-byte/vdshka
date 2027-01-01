@@ -14,6 +14,16 @@ return function(Config, Store, HighlightService)
     local warnedScope = false
     local stopped = false
 
+    local offset = myRoot.Position - root.Position
+    local direction = Vector3.new(offset.X, 0, offset.Z)
+    local look = root.CFrame.LookVector
+    local facing = Vector3.new(look.X, 0, look.Z)
+    
+    local isFacing = direction.Magnitude > 0
+        and facing.Magnitude > 0
+        and facing.Unit:Dot(direction.Unit)
+            >= math.cos(math.rad(dagger.FacingAngle))
+    
     local function kindFor(player)
         local team = player.Team
         return team and Config.Teams[team.Name:lower()]
@@ -137,10 +147,10 @@ return function(Config, Store, HighlightService)
             local character = player.Character
             local kind = kindFor(player)
             updateName(player, character, kind, namesEnabled)
-           if character then
-    local value = character:GetAttribute(dagger.Attribute)
-    local active = kind == "Killer"
-        and value == dagger.ActiveValue
+            if character then
+            local value = character:GetAttribute(dagger.Attribute)
+            local active = kind == "Killer"
+                and value == dagger.ActiveValue
 
                 print("[Dagger] Player:", player.Name, "Team:", kind)
                 print("[Dagger] Attribute:", value, "Active:", active)
@@ -161,8 +171,8 @@ return function(Config, Store, HighlightService)
                     else
                         local distance = (myRoot.Position - root.Position).Magnitude
                         print("[Dagger] Distance:", distance, "Max:", dagger.Distance)
-            
-                        if distance <= dagger.Distance then
+                        print("[Dagger] Facing:", isFacing)
+                        if distance <= dagger.Distance and isFacing then
                             print("[Dagger] Attempting click")
                             if clickOnce() then
                                 handled[character] = true
