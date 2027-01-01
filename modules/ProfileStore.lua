@@ -47,6 +47,8 @@ function ProfileStore.new(Config, HighlightService)
     self.Names = { "Survivor", "Killer", "Tag" }
     self.ActivePreset = "Survivor"
     self.LinkColors = Config.LinkColors
+    self.PlayerNamesEnabled = Config.PlayerNamesEnabled == true
+    self.DaggerEnabled = Config.DaggerEnabled == true
     self.FileName = "vd-visible-config.json"
     self.CanSave = type(writefile) == "function"
     self.CanLoad = type(readfile) == "function"
@@ -60,7 +62,11 @@ function ProfileStore.new(Config, HighlightService)
 end
 
 function ProfileStore:Snapshot()
-    local data = { Version = 1, Categories = {}, LinkColors = self.LinkColors }
+    local data = {
+        Version = 1, Categories = {}, LinkColors = self.LinkColors,
+        PlayerNamesEnabled = self.PlayerNamesEnabled,
+        DaggerEnabled = self.DaggerEnabled,
+    }
     for kind, style in self.Styles do
         data.Categories[kind] = encodeStyle(style)
     end
@@ -75,6 +81,12 @@ function ProfileStore:Validate(data)
     end
     if data.LinkColors ~= nil and type(data.LinkColors) ~= "boolean" then
         return nil, "Invalid LinkColors setting."
+    end
+
+    for _, key in { "PlayerNamesEnabled", "DaggerEnabled" } do
+        if data[key] ~= nil and type(data[key]) ~= "boolean" then
+            return nil, "Invalid " .. key .. " setting."
+        end
     end
 
     local staged = {}
@@ -134,6 +146,8 @@ function ProfileStore:Apply(data)
         self.RefreshCategory(kind)
     end
     if data.LinkColors ~= nil then self.LinkColors = data.LinkColors end
+    self.PlayerNamesEnabled = data.PlayerNamesEnabled == true
+    self.DaggerEnabled = data.DaggerEnabled == true
     return true, "Loaded " .. count .. " categories."
 end
 
@@ -144,6 +158,8 @@ function ProfileStore:Normalize(raw)
         Version = 1,
         Categories = table.clone(self.Default.Categories),
         LinkColors = self.Default.LinkColors,
+        PlayerNamesEnabled = raw.PlayerNamesEnabled == true,
+        DaggerEnabled = raw.DaggerEnabled == true,
     }
     if raw.LinkColors ~= nil then merged.LinkColors = raw.LinkColors end
     for kind, style in staged do merged.Categories[kind] = encodeStyle(style) end
@@ -232,4 +248,3 @@ function ProfileStore:Close()
 end
 
 return ProfileStore
-
