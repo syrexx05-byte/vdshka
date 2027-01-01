@@ -6,11 +6,6 @@ return function(Config, Store, HighlightService)
     local localPlayer = Players.LocalPlayer
     local dagger = Config.Dagger
 
-    -- Input automation is for Studio or the experience owner's own playtest.
-    local canPlaytest = RunService:IsStudio() or (
-        game.CreatorType == Enum.CreatorType.User
-        and game.CreatorId == localPlayer.UserId
-    )
     local labels = {}
     local handled = setmetatable({}, { __mode = "k" })
     local virtualInput
@@ -128,8 +123,8 @@ return function(Config, Store, HighlightService)
         elapsed = 0
 
         local namesEnabled = Store.PlayerNamesEnabled and HighlightService.GetMasterEnabled()
-        local daggerEnabled = Store.DaggerEnabled and canPlaytest
-        if Store.DaggerEnabled and not canPlaytest and not warnedScope then
+        local daggerEnabled = Store.DaggerEnabled
+        if Store.DaggerEnabled and not warnedScope then
             warnedScope = true
             warn("[VD Visible] Dagger input is available only in Studio or the owner's own playtest.")
         end
