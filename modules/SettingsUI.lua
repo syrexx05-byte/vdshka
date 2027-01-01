@@ -484,6 +484,25 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
     optionInfo.TextWrapped = true
     optionInfo.TextYAlignment = Enum.TextYAlignment.Top
     optionInfo.Visible = false
+
+    local distanceCard = make("Frame", panel, {
+        Position = UDim2.fromOffset(176, 217),
+        Size = UDim2.new(1, -188, 0, 54),
+        BackgroundColor3 = theme.Card,
+        BorderSizePixel = 0,
+        Visible = false,
+    })
+    round(distanceCard)
+    label(distanceCard, "Distance (studs)", 10, 0, 150, 54)
+    local distanceInput = field(distanceCard, 170, 13, 90, 28)
+    distanceInput.Position = UDim2.new(1, -100, 0, 13)
+    distanceInput.PlaceholderText = "0–100"
+    distanceInput.FocusLost:Connect(function()
+        local value = tonumber((distanceInput.Text:gsub(",", ".")))
+        if value then Store:SetDaggerDistance(value) end
+        distanceInput.Text = tostring(Store.DaggerDistance)
+    end)
+
     refreshColorEditors = function()
         refreshFill()
         refreshOutline()
@@ -507,8 +526,10 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
         fillCard.Visible = not isOption
         outlineCard.Visible = not isOption
         optionInfo.Visible = isOption
+        distanceCard.Visible = kind == "Dagger"
         if kind == "Dagger" then
-            optionInfo.Text = "Playtest only • " .. tostring(Store.Config.Dagger.Distance) .. " studs.\nSee Config.lua → Dagger to change the distance."
+            optionInfo.Text = "Playtest only. Set distance in studs below."
+            distanceInput.Text = tostring(Store.DaggerDistance)
         elseif kind == "Player Names" then
             optionInfo.Text = "Show player usernames above their characters. Independent of highlight colors."
         end
