@@ -6,7 +6,7 @@ return function(Config, Store, HighlightService)
     local localPlayer = Players.LocalPlayer
     local dagger = Config.Dagger
 
-    local labels = {}
+        local labels = {}
     local handled = setmetatable({}, { __mode = "k" })
     local virtualInput
     local clickInFlight = false
@@ -14,16 +14,16 @@ return function(Config, Store, HighlightService)
     local warnedScope = false
     local stopped = false
 
-    local offset = myRoot.Position - root.Position
-    local direction = Vector3.new(offset.X, 0, offset.Z)
-    local look = root.CFrame.LookVector
-    local facing = Vector3.new(look.X, 0, look.Z)
-    
-    local isFacing = direction.Magnitude > 0
-        and facing.Magnitude > 0
-        and facing.Unit:Dot(direction.Unit)
-            >= math.cos(math.rad(dagger.FacingAngle))
-    
+    local function isFacingPlayer(root, playerRoot)
+        local offset = playerRoot.Position - root.Position
+        local direction = Vector3.new(offset.X, 0, offset.Z)
+        local look = root.CFrame.LookVector
+        local facing = Vector3.new(look.X, 0, look.Z)
+        local limit = math.cos(math.rad(Config.Dagger.FacingAngle or 45))
+        return direction.Magnitude > 0 and facing.Magnitude > 0
+            and facing.Unit:Dot(direction.Unit) >= limit
+    end
+
     local function kindFor(player)
         local team = player.Team
         return team and Config.Teams[team.Name:lower()]
@@ -83,7 +83,7 @@ return function(Config, Store, HighlightService)
     end
 
     local function clickOnce()
-        if clickInFlight or inputUnavailable or stopped
+        if not canPlaytest or clickInFlight or inputUnavailable or stopped
             or UIS:GetFocusedTextBox()
             or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
             return false
@@ -133,8 +133,8 @@ return function(Config, Store, HighlightService)
         elapsed = 0
 
         local namesEnabled = Store.PlayerNamesEnabled and HighlightService.GetMasterEnabled()
-        local daggerEnabled = Store.DaggerEnabled
-        if Store.DaggerEnabled and not warnedScope then
+        local daggerEnabled = Store.DaggerEnabled and canPlaytest
+        if Store.DaggerEnabled and not canPlaytest and not checkingOwner and not warnedScope then
             warnedScope = true
             warn("[VD Visible] Dagger input is available only in Studio or the owner's own playtest.")
         end
@@ -148,45 +148,20 @@ return function(Config, Store, HighlightService)
             local kind = kindFor(player)
             updateName(player, character, kind, namesEnabled)
             if character then
-            local value = character:GetAttribute(dagger.Attribute)
-            local active = kind == "Killer"
-                and value == dagger.ActiveValue
-
-                print("[Dagger] Player:", player.Name, "Team:", kind)
-                print("[Dagger] Attribute:", value, "Active:", active)
-            
+                local active = kind == "Killer"
+                    and character:GetAttribute(dagger.Attribute) == dagger.ActiveValue
                 if not active then
                     handled[character] = nil
-                    print("[Dagger] Not active")
-                elseif not equipped then
-                    print("[Dagger] Dagger not equipped")
-                elseif handled[character] then
-                    print("[Dagger] Already handled")
-                elseif not isAlive(character) then
-                    print("[Dagger] Killer not alive")
-                else
+                elseif equipped and not handled[character] and isAlive(character) then
                     local root = getRoot(character)
-                    if not root then
-                        print("[Dagger] Root not found")
-                    else
+                    if root then
                         local distance = (myRoot.Position - root.Position).Magnitude
-                        print("[Dagger] Distance:", distance, "Max:", dagger.Distance)
-                        print("[Dagger] Facing:", isFacing)
-                        if distance <= dagger.Distance and isFacing then
-                            print("[Dagger] Attempting click")
-                            if clickOnce() then
-                                handled[character] = true
-                                print("[Dagger] Click requested")
-                            else
-                                print("[Dagger] Click rejected")
-                            end
-                        else
-                            print("[Dagger] Too far")
+                        local isFacing = isFacingPlayer(root, myRoot)
+                        if distance <= Store.DaggerDistance and isFacing then
+                            if clickOnce() then handled[character] = true end
                         end
                     end
                 end
-            else
-                print("[Dagger] Character not found")
             end
         end
     end)
