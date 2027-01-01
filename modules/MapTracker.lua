@@ -146,7 +146,7 @@ return function(Config, HighlightService)
                 process(obj, found[obj], session)
             end
 
-            if obj:IsA("BasePart") then
+            if obj:IsA("BasePart") or obj.Name == "GeneratorBody" then
                 local ancestor = obj.Parent
                 while ancestor and ancestor ~= map do
                     if found[ancestor] == "Generator" then
@@ -193,9 +193,10 @@ return function(Config, HighlightService)
             end
             if found[obj] == "Generator" then HighlightService.RemoveGeneratorProgress(obj) end
             found[obj] = nil
-            if obj:IsA("Highlight") then
-                local kind = highlights[obj]
-                if kind ~= "Survivors" and kind ~= "Killer" then highlights[obj] = nil end
+            local owned = HighlightService.OwnedByModel[obj]
+            local kind = owned and highlights[owned]
+            if owned and kind ~= "Survivors" and kind ~= "Killer" then
+                removeHighlight(obj)
             end
         end)
     end
@@ -219,12 +220,10 @@ return function(Config, HighlightService)
         end
 
         for _, obj in map:GetDescendants() do
-            if obj:IsA("Highlight") and isOurHighlight(obj) then
-                local kind = highlights[obj]
-                if kind ~= "Survivors" and kind ~= "Killer" then
-                    highlights[obj] = nil
-                    obj:Destroy()
-                end
+            local owned = HighlightService.OwnedByModel[obj]
+            local kind = owned and highlights[owned]
+            if owned and kind ~= "Survivors" and kind ~= "Killer" then
+                removeHighlight(obj)
             end
         end
     end)
@@ -275,4 +274,3 @@ return function(Config, HighlightService)
 
     return { Sessions = sessions }
 end
-
