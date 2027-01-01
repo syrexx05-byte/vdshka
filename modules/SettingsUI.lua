@@ -1,5 +1,5 @@
 -- Menu, category list, resizing, keyboard controls and profile selection.
-return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
+return function(HighlightService, Store, PlayerTracker, CreateColorPicker, PlayerExtras)
     local Workspace = game:GetService("Workspace")
     local Players = game:GetService("Players")
     local UIS = game:GetService("UserInputService")
@@ -134,6 +134,15 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     })
 
     local selectedKind
+    local optionKeys = { ["Player Names"] = "PlayerNamesEnabled", Dagger = "DaggerEnabled" }
+    local function isEnabled(kind)
+        local key = optionKeys[kind]
+        if key then return Store[key] == true end
+        return styles[kind] and styles[kind].Enabled == true
+    end
+    local function hasCategory(kind)
+        return optionKeys[kind] ~= nil or styles[kind] ~= nil
+    end
     local function queueConfigSave()
         Store:QueueSave()
     end
@@ -265,7 +274,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     end
 
     local function changeStyle(property, value)
-        if not selectedKind then return end
+        if not selectedKind or not styles[selectedKind] then return end
         local style = styles[selectedKind]
         style[property] = value
         if Store.LinkColors then
@@ -425,7 +434,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         value.Position = UDim2.new(1, -55, 0, 56)
 
         local function refreshTransparency()
-            if not selectedKind then return end
+            if not selectedKind or not styles[selectedKind] then return end
             local amount = styles[selectedKind][transparencyKey]
             fill.Size = UDim2.fromScale(amount, 1)
             value.Text = string.format("%.2f", amount)
@@ -450,7 +459,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         end)
 
         colorInput.FocusLost:Connect(function()
-            if not selectedKind then return end
+            if not selectedKind or not styles[selectedKind] then return end
             local color = parseColor(colorInput.Text)
             if color then changeStyle(colorKey, color) end
             local current = styles[selectedKind][colorKey]
@@ -460,16 +469,21 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         end)
 
         return function()
-            if not selectedKind then return end
+            if not selectedKind or not styles[selectedKind] then return end
             local color = styles[selectedKind][colorKey]
             swatch.BackgroundColor3 = color
             colorInput.Text = colorToHex(color)
             refreshTransparency()
-        end
+        end, card
     end
 
-    local refreshFill = makeSection("Fill", 145)
-    local refreshOutline = makeSection("Outline", 256)
+    local refreshFill, fillCard = makeSection("Fill", 145)
+    local refreshOutline, outlineCard = makeSection("Outline", 256)
+    local optionInfo = label(panel, "", 178, 145, 300, 90, theme.Muted)
+    optionInfo.Size = UDim2.new(1, -190, 0, 90)
+    optionInfo.TextWrapped = true
+    optionInfo.TextYAlignment = Enum.TextYAlignment.Top
+    optionInfo.Visible = false
     refreshColorEditors = function()
         refreshFill()
         refreshOutline()
@@ -477,7 +491,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
 
     local function refreshButtons()
         for kind, button in buttons do
-            local on = styles[kind].Enabled
+            local on = isEnabled(kind)
             button.Text = (on and "● " or "○ ") .. kind
             button.TextColor3 = on and theme.Text or theme.Muted
             button.BackgroundColor3 = kind == selectedKind and theme.Accent or theme.Card
@@ -488,7 +502,16 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         if closePicker then closePicker() end
         selectedKind = kind
         editorTitle.Text = kind
-        local active = styles[kind].Enabled
+        local active = isEnabled(kind)
+        local isOption = optionKeys[kind] ~= nil
+        fillCard.Visible = not isOption
+        outlineCard.Visible = not isOption
+        optionInfo.Visible = isOption
+        if kind == "Dagger" then
+            optionInfo.Text = "Playtest only • " .. tostring(Store.Config.Dagger.Distance) .. " studs.\nSee Config.lua → Dagger to change the distance."
+        elseif kind == "Player Names" then
+            optionInfo.Text = "Show player usernames above their characters. Independent of highlight colors."
+        end
         toggleButton.Text = active and "ENABLED" or "DISABLED"
         toggleButton.BackgroundColor3 = active and theme.On or theme.Off
         refreshFill()
@@ -498,10 +521,15 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     end
 
     local function toggleCategory(kind)
-        if not kind or not styles[kind] then return end
-        local style = styles[kind]
-        style.Enabled = not style.Enabled
-        refreshCategory(kind)
+        if not kind or not hasCategory(kind) then return end
+        local key = optionKeys[kind]
+        if key then
+            Store[key] = not Store[key]
+        else
+            local style = styles[kind]
+            style.Enabled = not style.Enabled
+            refreshCategory(kind)
+        end
         selectCategory(kind)
         queueConfigSave()
     end
@@ -512,7 +540,8 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
 
     -- Group related categories without changing saved config keys.
     local groups = {
-        { Name = "PLAYERS", Items = { "Killer", "Survivors" } },
+        { Name = "PLAYERS", Items = { "Killer", "Survivors", "Player Names" } },
+        { Name = "PLAYER OPTIONS", Items = { "Dagger" } },
         { Name = "KILLER ITEMS", Items = { "SCP", "Wave", "BearTrap" } },
         { Name = "WINDOWS", Items = { "Window", "Barrier" } },
         { Name = "MAP", Items = { "Generator", "Hook", "Pallet", "Gift" } },
@@ -523,7 +552,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     local firstKind
 
     local function addCategory(kind)
-        if displayed[kind] or not styles[kind] then return end
+        if displayed[kind] or not hasCategory(kind) then return end
         displayed[kind] = true
         firstKind = firstKind or kind
         order += 1
@@ -559,7 +588,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     local function addGroup(name, items)
         local hasItem = false
         for _, kind in items do
-            if styles[kind] and not displayed[kind] then
+            if hasCategory(kind) and not displayed[kind] then
                 hasItem = true
                 break
             end
@@ -678,6 +707,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     gui.Destroying:Connect(function()
         Store:Close()
         PlayerTracker.StopGuard()
+        if PlayerExtras then PlayerExtras.Stop() end
         RunService:UnbindFromRenderStep(bindingName)
         if cursorOverride ~= nil then
             UIS.MouseBehavior = Enum.MouseBehavior.Default
