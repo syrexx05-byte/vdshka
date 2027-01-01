@@ -3,10 +3,12 @@ return function(Config, Store, HighlightService)
     local Players = game:GetService("Players")
     local RunService = game:GetService("RunService")
     local UIS = game:GetService("UserInputService")
+    local Workspace = game:GetService("Workspace")
     local localPlayer = Players.LocalPlayer
     local dagger = Config.Dagger
-    
+
     local labels = {}
+    local cones = {}
     local handled = setmetatable({}, { __mode = "k" })
     local virtualInput
     local clickInFlight = false
@@ -82,6 +84,94 @@ return function(Config, Store, HighlightService)
         end
     end
 
+    -- Studio/creator debug overlay. Draw the exact horizontal sector as a
+    -- set of small non-interactive lines; nothing affects collision or gameplay.
+    local function removeCone(player)
+        local cone = cones[player]
+        cones[player] = nil
+        if cone then cone.Folder:Destroy() end
+    end
+
+    local function clearCones()
+        for player in cones do removeCone(player) end
+    end
+
+    local function updateCone(player, character, kind)
+        local show = Store.DaggerConeEnabled
+            and HighlightService.GetMasterEnabled()
+        local root = show and kind == "Killer" and isAlive(character) and getRoot(character)
+        local distance = Store.DaggerDistance
+        if not root or distance <= 0 then
+            removeCone(player)
+            return
+        end
+        local look = root.CFrame.LookVector
+        local flat = Vector3.new(look.X, 0, look.Z)
+        if flat.Magnitude < 0.0001 then
+            removeCone(player)
+            return
+        end
+        flat = flat.Unit
+
+        local cone = cones[player]
+        if cone and cone.Character ~= character then removeCone(player) cone = nil end
+        if not cone then
+            local folder = Instance.new("Folder")
+            folder.Name = "DaggerPlaytestCone_" .. tostring(player.UserId)
+            folder.Parent = Workspace
+            cone = { Folder = folder, Parts = {}, Character = character }
+            cones[player] = cone
+        end
+        local transparency = Store.DaggerConeTransparency
+        local angle = Store.DaggerFacingAngle
+        local center = root.Position - Vector3.new(0, 1.5, 0)
+        local count = 0
+        local function point(degrees)
+            local rotated = CFrame.Angles(0, math.rad(degrees), 0):VectorToWorldSpace(flat)
+            return center + rotated * distance
+        end
+        local function line(a, b)
+            local length = (b - a).Magnitude
+            if length < 0.001 then return end
+            count += 1
+            local part = cone.Parts[count]
+            if not part then
+                part = Instance.new("Part")
+                part.Name = "SectorLine"
+                part.Anchored = true
+                part.CanCollide = false
+                part.CanTouch = false
+                part.CanQuery = false
+                part.CastShadow = false
+                part.Material = Enum.Material.Neon
+                part.Color = Color3.fromRGB(255, 194, 75)
+                part.Parent = cone.Folder
+                cone.Parts[count] = part
+            end
+            part.Size = Vector3.new(0.08, 0.08, length)
+            part.CFrame = CFrame.lookAt((a + b) * 0.5, b)
+            part.Transparency = transparency
+        end
+
+        line(center, point(0))
+        if angle > 0 then
+            if angle < 180 then
+                line(center, point(-angle))
+                line(center, point(angle))
+            end
+            local segments = math.clamp(math.ceil(angle / 7.5), 4, 24)
+            for i = 0, segments - 1 do
+                local a = -angle + 2 * angle * i / segments
+                local b = -angle + 2 * angle * (i + 1) / segments
+                line(point(a), point(b))
+            end
+        end
+        for i = #cone.Parts, count + 1, -1 do
+            cone.Parts[i]:Destroy()
+            cone.Parts[i] = nil
+        end
+    end
+
     local function clickOnce()
         if clickInFlight or inputUnavailable or stopped
             or UIS:GetFocusedTextBox()
@@ -147,6 +237,7 @@ return function(Config, Store, HighlightService)
             local character = player.Character
             local kind = kindFor(player)
             updateName(player, character, kind, namesEnabled)
+            updateCone(player, character, kind)
             if character then
                 local active = kind == "Killer"
                     and character:GetAttribute(dagger.Attribute) == dagger.ActiveValue
@@ -166,13 +257,17 @@ return function(Config, Store, HighlightService)
         end
     end)
 
-    local leaving = Players.PlayerRemoving:Connect(removeName)
+    local leaving = Players.PlayerRemoving:Connect(function(player)
+        removeName(player)
+        removeCone(player)
+    end)
     local function stop()
         if stopped then return end
         stopped = true
         connection:Disconnect()
         leaving:Disconnect()
         for player in labels do removeName(player) end
+        clearCones()
     end
     return { Stop = stop }
 end
