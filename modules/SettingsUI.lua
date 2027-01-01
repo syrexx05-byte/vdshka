@@ -223,7 +223,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     footer.TextSize = 11
 
     local linkButton = make("TextButton", panel, {
-        Position = UDim2.new(1, -221, 1, -32),
+        Position = UDim2.new(1, -127, 1, -32),
         Size = UDim2.fromOffset(115, 25),
         Font = Enum.Font.GothamBold,
         TextSize = 11,
@@ -620,63 +620,10 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
     })
     openPicker, closePicker = colorPicker.Open, colorPicker.Close
 
-    -- Config export/import: standard Roblox LocalScripts cannot access PC files.
-    -- Copy the exported JSON to a .json file and paste it back to load.
-    local configButton = smallButton(panel, "CONFIG", 372, 298, 86, 25)
-    configButton.Position = UDim2.new(1, -98, 1, -32)
-    local configPanel = make("Frame", panel, {
-        Position = UDim2.fromOffset(10, 78),
-        Size = UDim2.new(1, -20, 1, -118),
-        BackgroundColor3 = theme.Card,
-        BorderSizePixel = 0,
-        Visible = false,
-        Active = true,
-        ZIndex = 20,
-    })
-    round(configPanel, 6)
-    make("UIStroke", configPanel, { Color = theme.Muted, Thickness = 1 })
-    local configTitle = label(configPanel, "CONFIG / JSON", 10, 3, 360, 26)
-    configTitle.Font = Enum.Font.GothamBold
-    local closeConfig = smallButton(configPanel, "X", 405, 5, 32, 24)
-    closeConfig.Position = UDim2.new(1, -42, 0, 5)
-
-    local jsonBox = make("TextBox", configPanel, {
-        Position = UDim2.fromOffset(10, 35),
-        Size = UDim2.new(1, -20, 1, -98),
-        BackgroundColor3 = theme.Input,
-        TextColor3 = theme.Text,
-        Font = Enum.Font.Code,
-        TextSize = 11,
-        TextWrapped = true,
-        MultiLine = true,
-        ClearTextOnFocus = false,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        BorderSizePixel = 0,
-        PlaceholderText = "Paste saved JSON here, then LOAD",
-        Text = "",
-    })
-    round(jsonBox, 4)
-    make("UIPadding", jsonBox, {
-        PaddingLeft = UDim.new(0, 6),
-        PaddingRight = UDim.new(0, 6),
-        PaddingTop = UDim.new(0, 5),
-    })
-    local exportButton = smallButton(configPanel, "EXPORT", 10, 194, 95, 27)
-    local importButton = smallButton(configPanel, "LOAD", 112, 194, 95, 27)
-    local configStatus = label(configPanel, "", 10, 223, 428, 22, theme.Muted)
-    configStatus.TextSize = 11
-    exportButton.Position = UDim2.new(0, 10, 1, -56)
-    importButton.Position = UDim2.new(0, 112, 1, -56)
-    configStatus.Position = UDim2.new(0, 10, 1, -27)
-    configStatus.Size = UDim2.new(1, -20, 0, 22)
-
-
     local function refreshPresetButtons()
         for name, button in presetButtons do
             button.BackgroundColor3 = name == Store.ActivePreset and theme.Accent or theme.Card
         end
-        configTitle.Text = "CONFIG / JSON · " .. Store.ActivePreset
     end
 
     local function refreshEditor()
@@ -685,37 +632,14 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         if selectedKind then selectCategory(selectedKind) end
     end
 
-    local function exportConfig()
-        jsonBox.Text = Store:Export()
-        configStatus.Text = "Exported " .. Store.ActivePreset .. " · Ctrl+A, Ctrl+C"
-    end
-
-    local function importConfig()
-        local ok, message = Store:Import(jsonBox.Text)
-        configStatus.Text = message
-        if ok then refreshEditor() end
-    end
-
     switchPreset = function(name)
         if name == Store.ActivePreset then return end
         local focused = UIS:GetFocusedTextBox()
         if focused and focused:IsDescendantOf(panel) then focused:ReleaseFocus() end
         closePicker()
-        if Store:Switch(name) then
-            refreshEditor()
-            if configPanel.Visible then exportConfig() end
-        end
+        if Store:Switch(name) then refreshEditor() end
     end
     refreshEditor()
-
-    configButton.Activated:Connect(function()
-        closePicker()
-        configPanel.Visible = not configPanel.Visible
-        if configPanel.Visible then exportConfig() end
-    end)
-    closeConfig.Activated:Connect(function() configPanel.Visible = false end)
-    exportButton.Activated:Connect(exportConfig)
-    importButton.Activated:Connect(importConfig)
 
     -- X toggles cursor capture. Z only hides the settings panel.
     local cursorOverride
@@ -758,4 +682,3 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
 
     return gui
 end
-
