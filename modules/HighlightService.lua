@@ -26,6 +26,10 @@ return function(Config)
     local HIGHLIGHT_NAME = "MapHighlight"
     local ownedByModel = setmetatable({}, { __mode = "k" })
     local ownedInstances = setmetatable({}, { __mode = "k" })
+    local ownerByHighlight = setmetatable({}, { __mode = "k" })
+    local container = Instance.new("Folder")
+    container.Name = "VDVisibleHighlights"
+    container.Parent = Workspace
 
     local function isOurHighlight(h)
         return ownedInstances[h] == true
@@ -122,10 +126,24 @@ return function(Config)
         end
     end
 
+    local function isAttached(h, target)
+        return h ~= nil and isOurHighlight(h) and h.Parent == container
+            and ownedByModel[target] == h
+    end
+
+    local function resolveAdornee(obj, kind)
+        if kind == "Generator" then
+            local body = obj:FindFirstChild("GeneratorBody", true)
+            if body and (body:IsA("Model") or body:IsA("BasePart")) then return body end
+        end
+        return obj
+    end
+
     local function destroyOwnedHighlight(h)
         if not h or not isOurHighlight(h) then return end
-        local target = h.Adornee
+        local target = ownerByHighlight[h]
         if target and ownedByModel[target] == h then ownedByModel[target] = nil end
+        ownerByHighlight[h] = nil
         highlights[h] = nil
         -- Keep the weak ownership marker until the instance itself is collected,
         -- including during deferred DescendantAdded/Removing callbacks.
@@ -153,7 +171,7 @@ return function(Config)
     local function highlight(obj, kind, heat)
         if not (obj:IsA("Model") or obj:IsA("BasePart")) or not styles[kind] then return end
         local h = ownedByModel[obj]
-        if h and h.Parent ~= obj then
+        if h and not isAttached(h, obj) then
             destroyOwnedHighlight(h)
             ownedByModel[obj] = nil
             h = nil
@@ -161,16 +179,25 @@ return function(Config)
         if not h then
             h = Instance.new("Highlight")
             h.Name = HIGHLIGHT_NAME
-            h.Adornee = obj
+            h.Adornee = resolveAdornee(obj, kind)
+            h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 
             -- Register ownership BEFORE parenting. Foreign cleanup can never
             -- confuse a freshly created MapHighlight with another Highlight.
             ownedByModel[obj] = h
+            ownerByHighlight[h] = obj
             ownedInstances[h] = true
             highlights[h] = kind
             syncForeignForNewTarget(obj)
+            local ancestry = obj.AncestryChanged:Connect(function()
+                if not obj:IsDescendantOf(Workspace) and ownedByModel[obj] == h then
+                    destroyOwnedHighlight(h)
+                end
+            end)
             h.Destroying:Connect(function()
+                ancestry:Disconnect()
                 if ownedByModel[obj] == h then ownedByModel[obj] = nil end
+                ownerByHighlight[h] = nil
                 highlights[h] = nil
                 syncAllForeign()
             end)
@@ -183,7 +210,7 @@ return function(Config)
                 local category = highlights[h]
                 local style = styles[category]
                 if masterEnabled and style and style.Enabled and not h.Enabled
-                    and h.Parent == obj and ownedByModel[obj] == h then
+                    and isAttached(h, obj) then
                     -- A small throttle prevents a feedback loop with another
                     -- script that writes Enabled in its own change callback.
                     local now = os.clock()
@@ -191,7 +218,7 @@ return function(Config)
                         lastRestore = now
                         task.defer(function()
                             local current = styles[highlights[h]]
-                            if h.Parent == obj and ownedByModel[obj] == h
+                            if isAttached(h, obj)
                                 and masterEnabled and current and current.Enabled and not h.Enabled then
                                 h.Enabled = true
                             end
@@ -200,11 +227,11 @@ return function(Config)
                 end
             end)
 
-            h.Parent = obj
+            h.Parent = container
         end
         highlights[h] = kind
         h.Name = HIGHLIGHT_NAME
-        h.Adornee = obj
+        h.Adornee = resolveAdornee(obj, kind)
         h:SetAttribute("Category", kind)
         if heat ~= nil then h:SetAttribute("Heat", heat) end
         applyStyle(h, kind)
@@ -308,6 +335,7 @@ return function(Config)
         OwnedByModel = ownedByModel,
         KillerLabels = killerLabels,
         IsOurHighlight = isOurHighlight,
+        IsAttached = isAttached,
         SyncForeignHighlight = watchForeign,
         ApplyStyle = applyStyle,
         Highlight = highlight,
