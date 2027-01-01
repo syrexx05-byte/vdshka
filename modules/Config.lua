@@ -5,6 +5,16 @@ local Config = {
     LinkColors = true,
     GeneratorHotEnabled = true,
     GeneratorProgressEnabled = true,
+    PlayerNamesEnabled = false,
+    DaggerEnabled = false,
+    Dagger = {
+        ItemName = "Parrying Dagger",
+        Attribute = "LowerBodyStabilize",
+        ActiveValue = true,
+        Distance = 5,
+        PollInterval = 0.05,
+        ClickDuration = 0.1,
+    },
 
     Names = {
         hook = "Hook",
@@ -73,4 +83,3 @@ local Config = {
 }
 
 return Config
-
