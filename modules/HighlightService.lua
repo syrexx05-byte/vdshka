@@ -27,6 +27,8 @@ return function(Config)
     local ownedByModel = setmetatable({}, { __mode = "k" })
     local ownedInstances = setmetatable({}, { __mode = "k" })
     local ownerByHighlight = setmetatable({}, { __mode = "k" })
+    local borrowed = {}
+    local heatByHighlight = setmetatable({}, { __mode = "k" })
     local container = Instance.new("Folder")
     container.Name = "VDVisibleHighlights"
     container.Parent = Workspace
@@ -127,16 +129,55 @@ return function(Config)
     end
 
     local function isAttached(h, target)
-        return h ~= nil and isOurHighlight(h) and h.Parent == container
-            and ownedByModel[target] == h
+        return h ~= nil and isOurHighlight(h) and ownedByModel[target] == h
+            and (h.Parent == container or (borrowed[h] ~= nil and h.Parent ~= nil))
     end
 
-    local function resolveAdornee(obj, kind)
-        if kind == "Generator" then
-            local body = obj:FindFirstChild("GeneratorBody", true)
-            if body and (body:IsA("Model") or body:IsA("BasePart")) then return body end
+    -- When Hook or Generator already has a native Highlight, temporarily
+    -- borrow that same instance. Competing sibling highlights can render
+    -- incorrectly even when one is disabled.
+    local borrowProperties = {
+        "Enabled", "FillColor", "OutlineColor",
+        "FillTransparency", "OutlineTransparency", "DepthMode",
+    }
+
+    local function findNativeHighlight(obj, kind)
+        if kind ~= "Hook" and kind ~= "Generator" then return nil end
+        local preferred = kind == "Generator" and obj:FindFirstChild("GeneratorBody", true) or obj
+        local function search(target)
+            if not target then return nil end
+            for _, child in target:GetChildren() do
+                if child:IsA("Highlight") and not isOurHighlight(child) then return child end
+            end
+            for _, child in target:GetDescendants() do
+                if child:IsA("Highlight") and not isOurHighlight(child) then
+                    local adorn = child.Adornee or child.Parent
+                    if adorn == obj or adorn == target then return child end
+                end
+            end
         end
-        return obj
+        return search(preferred) or (preferred ~= obj and search(obj) or nil)
+    end
+
+    local function restoreBorrowed(h, record)
+        if not record.Active then return end
+        record.Active = false
+        record.Writing = true
+        if h.Parent then
+            for _, property in borrowProperties do
+                h[property] = record.Original[property]
+            end
+        end
+        record.Writing = false
+        record.Original = {}
+        record.Desired = {}
+    end
+
+    local function unregisterBorrowed(h, record, restore)
+        if restore then restoreBorrowed(h, record) end
+        for _, connection in record.Connections do connection:Disconnect() end
+        borrowed[h] = nil
+        ownedInstances[h] = nil
     end
 
     local function destroyOwnedHighlight(h)
@@ -145,9 +186,15 @@ return function(Config)
         if target and ownedByModel[target] == h then ownedByModel[target] = nil end
         ownerByHighlight[h] = nil
         highlights[h] = nil
-        -- Keep the weak ownership marker until the instance itself is collected,
-        -- including during deferred DescendantAdded/Removing callbacks.
-        h:Destroy()
+        heatByHighlight[h] = nil
+        local record = borrowed[h]
+        if record then
+            -- Never destroy or reparent a game-owned Highlight.
+            unregisterBorrowed(h, record, true)
+            if h.Parent then watchForeign(h) end
+        else
+            h:Destroy()
+        end
         syncAllForeign()
     end
 
@@ -156,16 +203,40 @@ return function(Config)
         if not style then return end
         local fill, outline = style.FillColor, style.OutlineColor
         if kind == "Generator" and style.HotEnabled ~= false then
-            local heat = h:GetAttribute("Heat") or 0
+            local heat = heatByHighlight[h] or 0
             local hot = style.HotColor or Config.Colors.GeneratorHot
             fill = fill:Lerp(hot, heat)
             outline = outline:Lerp(hot, heat)
+        end
+        local enabled = masterEnabled and style.Enabled
+        local record = borrowed[h]
+        if record then
+            if not enabled then restoreBorrowed(h, record) return end
+            if not record.Active then
+                record.Active = true
+                record.Original = {}
+                for _, property in borrowProperties do record.Original[property] = h[property] end
+            end
+            record.Desired = {
+                FillColor = fill, OutlineColor = outline,
+                FillTransparency = style.FillTransparency,
+                OutlineTransparency = style.OutlineTransparency,
+                DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+                Enabled = true,
+            }
+            record.Writing = true
+            for _, property in borrowProperties do
+                local desired = record.Desired[property]
+                if h[property] ~= desired then h[property] = desired end
+            end
+            record.Writing = false
+            return
         end
         h.FillColor = fill
         h.OutlineColor = outline
         h.FillTransparency = style.FillTransparency
         h.OutlineTransparency = style.OutlineTransparency
-        h.Enabled = masterEnabled and style.Enabled
+        h.Enabled = enabled
     end
 
     local function highlight(obj, kind, heat)
@@ -176,10 +247,50 @@ return function(Config)
             ownedByModel[obj] = nil
             h = nil
         end
+        local native = not (h and borrowed[h]) and findNativeHighlight(obj, kind) or nil
+        if native then
+            if h then destroyOwnedHighlight(h) end
+            clearForeignWatch(native, true)
+            h = native
+            ownedByModel[obj] = h
+            ownerByHighlight[h] = obj
+            ownedInstances[h] = true
+            highlights[h] = kind
+            local record = { Active = false, Writing = false, Connections = {}, Original = {}, Desired = {} }
+            borrowed[h] = record
+            for _, property in borrowProperties do
+                table.insert(record.Connections, h:GetPropertyChangedSignal(property):Connect(function()
+                    if not record.Active or record.Writing or borrowed[h] ~= record then return end
+                    local desired = record.Desired[property]
+                    if h[property] == desired then return end
+                    -- Preserve real changes requested by the game while borrowing.
+                    record.Original[property] = h[property]
+                    task.defer(function()
+                        if borrowed[h] == record and record.Active and h.Parent then
+                            applyStyle(h, highlights[h])
+                        end
+                    end)
+                end))
+            end
+            table.insert(record.Connections, obj.AncestryChanged:Connect(function()
+                if not obj:IsDescendantOf(Workspace) and ownedByModel[obj] == h then
+                    destroyOwnedHighlight(h)
+                end
+            end))
+            table.insert(record.Connections, h.Destroying:Connect(function()
+                if ownedByModel[obj] == h then ownedByModel[obj] = nil end
+                ownerByHighlight[h] = nil
+                highlights[h] = nil
+                heatByHighlight[h] = nil
+                unregisterBorrowed(h, record, false)
+                syncAllForeign()
+            end))
+            syncForeignForNewTarget(obj)
+        end
         if not h then
             h = Instance.new("Highlight")
             h.Name = HIGHLIGHT_NAME
-            h.Adornee = resolveAdornee(obj, kind)
+            h.Adornee = obj
             h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 
             -- Register ownership BEFORE parenting. Foreign cleanup can never
@@ -202,7 +313,10 @@ return function(Config)
                 syncAllForeign()
             end)
             h:SetAttribute("Category", kind)
-            if heat ~= nil then h:SetAttribute("Heat", heat) end
+            if heat ~= nil then
+                heatByHighlight[h] = heat
+                h:SetAttribute("Heat", heat)
+            end
             applyStyle(h, kind)
 
             local lastRestore = -math.huge
@@ -230,10 +344,13 @@ return function(Config)
             h.Parent = container
         end
         highlights[h] = kind
-        h.Name = HIGHLIGHT_NAME
-        h.Adornee = resolveAdornee(obj, kind)
-        h:SetAttribute("Category", kind)
-        if heat ~= nil then h:SetAttribute("Heat", heat) end
+        if heat ~= nil then heatByHighlight[h] = heat end
+        if not borrowed[h] then
+            h.Name = HIGHLIGHT_NAME
+            h.Adornee = obj
+            h:SetAttribute("Category", kind)
+            if heat ~= nil then h:SetAttribute("Heat", heat) end
+        end
         applyStyle(h, kind)
         return h
     end
