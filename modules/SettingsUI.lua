@@ -1,5 +1,5 @@
 -- Menu, category list, resizing, keyboard controls and profile selection.
-return function(HighlightService, Store, PlayerTracker, CreateColorPicker, PlayerExtras)
+return function(HighlightService, Store, PlayerTracker, CreateColorPicker, PlayerExtras, PlayerDistance)
     local Workspace = game:GetService("Workspace")
     local Players = game:GetService("Players")
     local UIS = game:GetService("UserInputService")
@@ -134,7 +134,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
     })
 
     local selectedKind
-    local optionKeys = { ["Player Names"] = "PlayerNamesEnabled", Dagger = "DaggerEnabled" }
+    local optionKeys = { ["Player Names"] = "PlayerNamesEnabled", ["Player Distance"] = "PlayerDistanceEnabled", Dagger = "DaggerEnabled" }
     local function isEnabled(kind)
         local key = optionKeys[kind]
         if key then return Store[key] == true end
@@ -532,6 +532,8 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
             distanceInput.Text = tostring(Store.DaggerDistance)
         elseif kind == "Player Names" then
             optionInfo.Text = "Show player usernames above their characters. Independent of highlight colors."
+        elseif kind == "Player Distance" then
+            optionInfo.Text = "Show distance (studs) from your character to each player. Own experience playtest."
         end
         toggleButton.Text = active and "ENABLED" or "DISABLED"
         toggleButton.BackgroundColor3 = active and theme.On or theme.Off
@@ -561,7 +563,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
 
     -- Group related categories without changing saved config keys.
     local groups = {
-        { Name = "PLAYERS", Items = { "Killer", "Survivors", "Player Names" } },
+        { Name = "PLAYERS", Items = { "Killer", "Survivors", "Player Names", "Player Distance" } },
         { Name = "PLAYER OPTIONS", Items = { "Dagger" } },
         { Name = "KILLER ITEMS", Items = { "SCP", "Wave", "BearTrap" } },
         { Name = "WINDOWS", Items = { "Window", "Barrier" } },
@@ -729,6 +731,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker, Playe
         Store:Close()
         PlayerTracker.StopGuard()
         if PlayerExtras then PlayerExtras.Stop() end
+        if PlayerDistance then PlayerDistance.Stop() end
         RunService:UnbindFromRenderStep(bindingName)
         if cursorOverride ~= nil then
             UIS.MouseBehavior = Enum.MouseBehavior.Default
