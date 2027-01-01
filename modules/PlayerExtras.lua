@@ -26,6 +26,19 @@ return function(Config, Store, HighlightService)
             and facing.Unit:Dot(direction.Unit) >= limit
     end
 
+    local function hasClearLine(root, playerRoot)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = {
+            root.Parent,
+            playerRoot.Parent,
+        }
+        params.RespectCanCollide = true
+    
+        local direction = playerRoot.Position - root.Position
+        return Workspace:Raycast(root.Position, direction, params) == nil
+    end
+    
     local function kindFor(player)
         local team = player.Team
         return team and Config.Teams[team.Name:lower()]
@@ -248,7 +261,7 @@ return function(Config, Store, HighlightService)
                     if root then
                         local distance = (myRoot.Position - root.Position).Magnitude
                         local isFacing = isFacingPlayer(root, myRoot)
-                        if distance <= Store.DaggerDistance and isFacing then
+                        if distance <= Store.DaggerDistance and isFacing and hasClearLine(root, myRoot) then
                             if clickOnce() then handled[character] = true end
                         end
                     end
