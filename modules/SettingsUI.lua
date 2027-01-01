@@ -81,7 +81,7 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         Active = true,
     })
     round(header, 8)
-    local title = label(header, "Шо ты голова?", 12, 0, 300, 36)
+    local title = label(header, "шо ты? 😎", 12, 0, 300, 36)
     title.Font = Enum.Font.GothamBold
     title.TextSize = 14
     local dragLabel = label(header, "DRAG", 410, 0, 52, 36, theme.Muted)
@@ -218,7 +218,8 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         queueConfigSave()
     end)
 
-    local footer = label(panel, "X: Cursor   Z: Menu", 12, 299, 230, 22, theme.Muted)
+    local footer = label(panel, "X: Cursor   Z: Menu   C: ON", 12, 299, 230, 22, theme.Muted)
+    footer.Size = UDim2.new(1, -150, 0, 22)
     footer.Position = UDim2.new(0, 12, 1, -31)
     footer.TextSize = 11
 
@@ -667,6 +668,10 @@ return function(HighlightService, Store, PlayerTracker, CreateColorPicker)
         elseif input.KeyCode == Enum.KeyCode.Z then
             gui.Enabled = not gui.Enabled
             drag = nil
+        elseif input.KeyCode == Enum.KeyCode.C then
+            local enabled = not HighlightService.GetMasterEnabled()
+            HighlightService.SetMasterEnabled(enabled)
+            footer.Text = "X: Cursor   Z: Menu   C: " .. (enabled and "ON" or "OFF")
         end
     end)
 
