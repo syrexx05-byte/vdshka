@@ -153,12 +153,12 @@ return function(Config, HighlightService, MapTracker)
             -- Our Highlight is registered immediately after its Parent is assigned.
             task.defer(function()
                 if session.Character ~= character or not obj:IsDescendantOf(character) then return end
-                if getPlayerKind(player, session) and not isOurHighlight(obj) then
+                local kind = getPlayerKind(player, session)
+                if kind and not isOurHighlight(obj) then
                     HighlightService.SyncForeignHighlight(obj)
-                    -- Restore our own overlay after the foreign one is removed.
-                    local h = ownedByModel[character]
-                    local kind = h and highlights[h]
-                    if HighlightService.IsAttached(h, character) and kind then applyStyle(h, kind) end
+                    -- A late native Highlight can replace our fallback immediately.
+                    local h = highlight(character, kind, nil, true)
+                    session.SurvivorHighlight = kind == "Survivors" and h or nil
                 end
             end)
         end))
