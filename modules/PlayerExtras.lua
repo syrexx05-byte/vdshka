@@ -10,6 +10,7 @@ return function(Config, Store, HighlightService)
     local labels = {}
     local cones = {}
     local handled = setmetatable({}, { __mode = "k" })
+    local attackStartedAt = setmetatable({}, { __mode = "k" })
     local virtualInput
     local clickInFlight = false
     local inputUnavailable = false
@@ -254,9 +255,16 @@ return function(Config, Store, HighlightService)
             if character then
                 local active = kind == "Killer"
                     and character:GetAttribute(dagger.Attribute) == dagger.ActiveValue
+                local now = os.clock()
+                attackStartedAt[character] = active
+                    and (attackStartedAt[character] or now) or nil
+                local age = now - (attackStartedAt[character] or now)
+                local inWindow = active
+                    and age >= dagger.WindupDuration
+                    and age < dagger.WindupDuration + dagger.AttackWindow
                 if not active then
                     handled[character] = nil
-                elseif equipped and not handled[character] and isAlive(character) then
+                elseif inWindow and equipped and not handled[character] and isAlive(character) then
                     local root = getRoot(character)
                     if root then
                         local distance = (myRoot.Position - root.Position).Magnitude
