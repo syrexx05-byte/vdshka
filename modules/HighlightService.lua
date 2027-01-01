@@ -44,6 +44,16 @@ return function(Config)
     -- Foreign overlays are never destroyed. Suspend them only while an
     -- enabled, owned overlay competes with them; restore their prior state.
     local foreignHighlights = {}
+    -- Remember creation/observation order even after a borrowed overlay is released.
+    local nativeOrder = setmetatable({}, { __mode = "k" })
+    local nativeSequence = 0
+    local function orderNative(h)
+        if nativeOrder[h] == nil then
+            nativeSequence += 1
+            nativeOrder[h] = nativeSequence
+        end
+        return nativeOrder[h]
+    end
 
     local function setForeignEnabled(h, record, value)
         if h.Enabled == value then return end
@@ -99,6 +109,7 @@ return function(Config)
 
     local function watchForeign(h)
         if not h:IsA("Highlight") or isOurHighlight(h) then return end
+        orderNative(h)
         if foreignHighlights[h] then syncForeign(h) return end
         local record = { Suppressed = false, Writing = false, Connections = {} }
         foreignHighlights[h] = record
@@ -168,6 +179,10 @@ return function(Config)
         return false
     end
 
+    local function isPlayerKind(kind)
+        return kind == "Survivors" or kind == "Killer"
+    end
+
     local function findNativeHighlight(obj, kind)
         local preferred = kind == "Generator" and obj:FindFirstChild("GeneratorBody", true) or obj
 
@@ -179,6 +194,26 @@ return function(Config)
             if exactOnly then return false end
             return adorn:IsDescendantOf(obj) and child:IsDescendantOf(obj)
                 and not independentlyTracked(adorn, obj)
+        end
+
+        if isPlayerKind(kind) then
+            -- A game may create an additional native overlay when a player
+            -- is downed. Prefer the most recently observed native for this
+            -- character, rather than keeping an older borrowed overlay forever.
+            local newest, newestOrder
+            local function consider(child)
+                if usable(child, false) then
+                    local order = orderNative(child)
+                    if newestOrder == nil or order > newestOrder then
+                        newest, newestOrder = child, order
+                    end
+                end
+            end
+            for _, child in obj:GetDescendants() do consider(child) end
+            for child in foreignHighlights do
+                if child.Adornee then consider(child) end
+            end
+            return newest
         end
 
         -- Prefer exact/native targets before considering nested geometry.
@@ -304,13 +339,17 @@ return function(Config)
             h = nil
         end
         local native
-        if not (h and borrowed[h]) then
+        local currentlyBorrowed = h and borrowed[h]
+        if not currentlyBorrowed or isPlayerKind(kind) then
             local now = os.clock()
-            -- Avoid repeatedly scanning any target; a late native overlay
-            -- requests an immediate scan through the shared workspace listener.
+            -- Review a player even if an older native Highlight is borrowed.
+            -- Returning an old overlay to the game must not cause ping-pong.
             if not h or forceNativeSearch or now - (lastNativeSearch[obj] or -math.huge) >= 0.5 then
                 lastNativeSearch[obj] = now
                 native = findNativeHighlight(obj, kind)
+                if native and currentlyBorrowed and orderNative(native) <= orderNative(h) then
+                    native = nil
+                end
             end
         end
         if native then
@@ -443,7 +482,7 @@ return function(Config)
                 local owned = ownedByModel[target]
                 if owned then
                     local intent = targetIntent[target]
-                    if intent and not borrowed[owned] then
+                    if intent and (not borrowed[owned] or isPlayerKind(intent.Kind)) then
                         highlight(target, intent.Kind, intent.Heat, true)
                     end
                     return
