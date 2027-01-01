@@ -12,6 +12,7 @@ local Config = {
         Attribute = "LowerBodyStabilize",
         ActiveValue = true,
         Distance = 9,
+        FacingAngle = 45,
         PollInterval = 0.05,
         ClickDuration = 0.1,
     },
