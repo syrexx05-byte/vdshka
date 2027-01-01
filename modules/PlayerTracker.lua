@@ -158,7 +158,7 @@ return function(Config, HighlightService, MapTracker)
                     -- Restore our own overlay after the foreign one is removed.
                     local h = ownedByModel[character]
                     local kind = h and highlights[h]
-                    if h and h.Parent == character and kind then applyStyle(h, kind) end
+                    if HighlightService.IsAttached(h, character) and kind then applyStyle(h, kind) end
                 end
             end)
         end))
@@ -300,8 +300,7 @@ return function(Config, HighlightService, MapTracker)
                     and model:GetAttribute("Cured") == 3
                     and owner and not isActiveCharacter(model, owner) then
 
-                    if not record.Highlight or record.Highlight.Parent ~= model
-                        or ownedByModel[model] ~= record.Highlight then
+                    if not HighlightService.IsAttached(record.Highlight, model) then
                         syncForeignPlayerHighlights(model)
                     end
                     record.Highlight = highlight(model, "SCP")
@@ -314,7 +313,7 @@ return function(Config, HighlightService, MapTracker)
                                     and obj:IsDescendantOf(model) and not isOurHighlight(obj) then
                                     HighlightService.SyncForeignHighlight(obj)
                                     local h = ownedByModel[model]
-                                    if h and h.Parent == model and highlights[h] == "SCP" then
+                                    if HighlightService.IsAttached(h, model) and highlights[h] == "SCP" then
                                         applyStyle(h, "SCP")
                                     end
                                 end
@@ -422,7 +421,7 @@ return function(Config, HighlightService, MapTracker)
                 local kind = getPlayerKind(player, session)
                 if kind == "Survivors" or kind == "Killer" then
                     local h = ownedByModel[character]
-                    if not h or h.Parent ~= character or not isOurHighlight(h) then
+                    if not HighlightService.IsAttached(h, character) then
                         syncForeignPlayerHighlights(character)
                     end
                     h = highlight(character, kind)
