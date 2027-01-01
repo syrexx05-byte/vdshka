@@ -5,19 +5,7 @@ return function(Config, Store, HighlightService)
     local localPlayer = Players.LocalPlayer
     local labels = {}
     local stopped = false
-    local canDisplay = RunService:IsStudio() or (
-        game.CreatorType == Enum.CreatorType.User and game.CreatorId == localPlayer.UserId
-    )
-    if not canDisplay and game.CreatorType == Enum.CreatorType.Group then
-        task.spawn(function()
-            local ok, info = pcall(function()
-                return game:GetService("GroupService"):GetGroupInfoAsync(game.CreatorId)
-            end)
-            if not stopped and ok and type(info) == "table" and type(info.Owner) == "table" then
-                canDisplay = info.Owner.Id == localPlayer.UserId
-            end
-        end)
-    end
+    local canDisplay = true
 
     local function getRoot(character)
         if not character or not character.Parent then return nil end
