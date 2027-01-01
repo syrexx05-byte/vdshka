@@ -28,6 +28,10 @@ local function validDaggerDistance(value)
     return type(value) == "number" and value == value and value >= 0 and value <= 100
 end
 
+local function validFacingAngle(value)
+    return type(value) == "number" and value == value and value >= 0 and value <= 180
+end
+
 local function encodeStyle(style)
     return {
         Enabled = style.Enabled,
@@ -55,6 +59,9 @@ function ProfileStore.new(Config, HighlightService)
     self.PlayerDistanceEnabled = Config.PlayerDistanceEnabled == true
     self.DaggerEnabled = Config.DaggerEnabled == true
     self.DaggerDistance = validDaggerDistance(Config.Dagger.Distance) and Config.Dagger.Distance or 5
+    self.DaggerFacingAngle = validFacingAngle(Config.Dagger.FacingAngle) and Config.Dagger.FacingAngle or 45
+    self.DaggerConeEnabled = Config.Dagger.ConeEnabled == true
+    self.DaggerConeTransparency = validTransparency(Config.Dagger.ConeTransparency) and Config.Dagger.ConeTransparency or 0.6
     self.FileName = "vd-visible-config.json"
     self.CanSave = type(writefile) == "function"
     self.CanLoad = type(readfile) == "function"
@@ -74,6 +81,9 @@ function ProfileStore:Snapshot()
         PlayerDistanceEnabled = self.PlayerDistanceEnabled,
         DaggerEnabled = self.DaggerEnabled,
         DaggerDistance = self.DaggerDistance,
+        DaggerFacingAngle = self.DaggerFacingAngle,
+        DaggerConeEnabled = self.DaggerConeEnabled,
+        DaggerConeTransparency = self.DaggerConeTransparency,
     }
     for kind, style in self.Styles do
         data.Categories[kind] = encodeStyle(style)
@@ -91,7 +101,7 @@ function ProfileStore:Validate(data)
         return nil, "Invalid LinkColors setting."
     end
 
-    for _, key in { "PlayerNamesEnabled", "PlayerDistanceEnabled", "DaggerEnabled" } do
+    for _, key in { "PlayerNamesEnabled", "PlayerDistanceEnabled", "DaggerEnabled", "DaggerConeEnabled" } do
         if data[key] ~= nil and type(data[key]) ~= "boolean" then
             return nil, "Invalid " .. key .. " setting."
         end
@@ -99,6 +109,14 @@ function ProfileStore:Validate(data)
 
     if data.DaggerDistance ~= nil and not validDaggerDistance(data.DaggerDistance) then
         return nil, "Invalid DaggerDistance setting."
+    end
+
+    if data.DaggerFacingAngle ~= nil and not validFacingAngle(data.DaggerFacingAngle) then
+        return nil, "Invalid DaggerFacingAngle setting."
+    end
+
+    if data.DaggerConeTransparency ~= nil and not validTransparency(data.DaggerConeTransparency) then
+        return nil, "Invalid DaggerConeTransparency setting."
     end
 
     local staged = {}
@@ -162,6 +180,9 @@ function ProfileStore:Apply(data)
     self.PlayerDistanceEnabled = data.PlayerDistanceEnabled == true
     self.DaggerEnabled = data.DaggerEnabled == true
     self.DaggerDistance = data.DaggerDistance or self.Default.DaggerDistance
+    self.DaggerFacingAngle = data.DaggerFacingAngle or self.Default.DaggerFacingAngle
+    self.DaggerConeEnabled = data.DaggerConeEnabled == true
+    self.DaggerConeTransparency = data.DaggerConeTransparency or self.Default.DaggerConeTransparency
     return true, "Loaded " .. count .. " categories."
 end
 
@@ -176,6 +197,9 @@ function ProfileStore:Normalize(raw)
         PlayerDistanceEnabled = raw.PlayerDistanceEnabled == true,
         DaggerEnabled = raw.DaggerEnabled == true,
         DaggerDistance = raw.DaggerDistance or self.Default.DaggerDistance,
+        DaggerFacingAngle = raw.DaggerFacingAngle or self.Default.DaggerFacingAngle,
+        DaggerConeEnabled = raw.DaggerConeEnabled == true,
+        DaggerConeTransparency = raw.DaggerConeTransparency or self.Default.DaggerConeTransparency,
     }
     if raw.LinkColors ~= nil then merged.LinkColors = raw.LinkColors end
     for kind, style in staged do merged.Categories[kind] = encodeStyle(style) end
@@ -185,6 +209,20 @@ end
 function ProfileStore:SetDaggerDistance(value)
     if not validDaggerDistance(value) then return false end
     self.DaggerDistance = value
+    self:QueueSave()
+    return true
+end
+
+function ProfileStore:SetDaggerFacingAngle(value)
+    if not validFacingAngle(value) then return false end
+    self.DaggerFacingAngle = value
+    self:QueueSave()
+    return true
+end
+
+function ProfileStore:SetDaggerConeTransparency(value)
+    if not validTransparency(value) then return false end
+    self.DaggerConeTransparency = value
     self:QueueSave()
     return true
 end
