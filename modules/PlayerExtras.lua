@@ -5,7 +5,7 @@ return function(Config, Store, HighlightService)
     local UIS = game:GetService("UserInputService")
     local localPlayer = Players.LocalPlayer
     local dagger = Config.Dagger
-
+    
     local labels = {}
     local handled = setmetatable({}, { __mode = "k" })
     local virtualInput
@@ -19,7 +19,7 @@ return function(Config, Store, HighlightService)
         local direction = Vector3.new(offset.X, 0, offset.Z)
         local look = root.CFrame.LookVector
         local facing = Vector3.new(look.X, 0, look.Z)
-        local limit = math.cos(math.rad(Config.Dagger.FacingAngle or 45))
+        local limit = math.cos(math.rad(Store.DaggerFacingAngle))
         return direction.Magnitude > 0 and facing.Magnitude > 0
             and facing.Unit:Dot(direction.Unit) >= limit
     end
