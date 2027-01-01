@@ -83,7 +83,7 @@ return function(Config, Store, HighlightService)
     end
 
     local function clickOnce()
-        if not canPlaytest or clickInFlight or inputUnavailable or stopped
+        if clickInFlight or inputUnavailable or stopped
             or UIS:GetFocusedTextBox()
             or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
             return false
