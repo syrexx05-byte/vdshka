@@ -52,6 +52,7 @@ function ProfileStore.new(Config, HighlightService)
     self.ActivePreset = "Survivor"
     self.LinkColors = Config.LinkColors
     self.PlayerNamesEnabled = Config.PlayerNamesEnabled == true
+    self.PlayerDistanceEnabled = Config.PlayerDistanceEnabled == true
     self.DaggerEnabled = Config.DaggerEnabled == true
     self.DaggerDistance = validDaggerDistance(Config.Dagger.Distance) and Config.Dagger.Distance or 5
     self.FileName = "vd-visible-config.json"
@@ -70,6 +71,7 @@ function ProfileStore:Snapshot()
     local data = {
         Version = 1, Categories = {}, LinkColors = self.LinkColors,
         PlayerNamesEnabled = self.PlayerNamesEnabled,
+        PlayerDistanceEnabled = self.PlayerDistanceEnabled,
         DaggerEnabled = self.DaggerEnabled,
         DaggerDistance = self.DaggerDistance,
     }
@@ -89,7 +91,7 @@ function ProfileStore:Validate(data)
         return nil, "Invalid LinkColors setting."
     end
 
-    for _, key in { "PlayerNamesEnabled", "DaggerEnabled" } do
+    for _, key in { "PlayerNamesEnabled", "PlayerDistanceEnabled", "DaggerEnabled" } do
         if data[key] ~= nil and type(data[key]) ~= "boolean" then
             return nil, "Invalid " .. key .. " setting."
         end
@@ -157,6 +159,7 @@ function ProfileStore:Apply(data)
     end
     if data.LinkColors ~= nil then self.LinkColors = data.LinkColors end
     self.PlayerNamesEnabled = data.PlayerNamesEnabled == true
+    self.PlayerDistanceEnabled = data.PlayerDistanceEnabled == true
     self.DaggerEnabled = data.DaggerEnabled == true
     self.DaggerDistance = data.DaggerDistance or self.Default.DaggerDistance
     return true, "Loaded " .. count .. " categories."
@@ -170,6 +173,7 @@ function ProfileStore:Normalize(raw)
         Categories = table.clone(self.Default.Categories),
         LinkColors = self.Default.LinkColors,
         PlayerNamesEnabled = raw.PlayerNamesEnabled == true,
+        PlayerDistanceEnabled = raw.PlayerDistanceEnabled == true,
         DaggerEnabled = raw.DaggerEnabled == true,
         DaggerDistance = raw.DaggerDistance or self.Default.DaggerDistance,
     }
