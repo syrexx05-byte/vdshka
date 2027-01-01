@@ -24,6 +24,10 @@ local function validTransparency(number)
     return type(number) == "number" and number == number and number >= 0 and number <= 1
 end
 
+local function validDaggerDistance(value)
+    return type(value) == "number" and value == value and value >= 0 and value <= 100
+end
+
 local function encodeStyle(style)
     return {
         Enabled = style.Enabled,
@@ -49,6 +53,7 @@ function ProfileStore.new(Config, HighlightService)
     self.LinkColors = Config.LinkColors
     self.PlayerNamesEnabled = Config.PlayerNamesEnabled == true
     self.DaggerEnabled = Config.DaggerEnabled == true
+    self.DaggerDistance = validDaggerDistance(Config.Dagger.Distance) and Config.Dagger.Distance or 5
     self.FileName = "vd-visible-config.json"
     self.CanSave = type(writefile) == "function"
     self.CanLoad = type(readfile) == "function"
@@ -66,6 +71,7 @@ function ProfileStore:Snapshot()
         Version = 1, Categories = {}, LinkColors = self.LinkColors,
         PlayerNamesEnabled = self.PlayerNamesEnabled,
         DaggerEnabled = self.DaggerEnabled,
+        DaggerDistance = self.DaggerDistance,
     }
     for kind, style in self.Styles do
         data.Categories[kind] = encodeStyle(style)
@@ -87,6 +93,10 @@ function ProfileStore:Validate(data)
         if data[key] ~= nil and type(data[key]) ~= "boolean" then
             return nil, "Invalid " .. key .. " setting."
         end
+    end
+
+    if data.DaggerDistance ~= nil and not validDaggerDistance(data.DaggerDistance) then
+        return nil, "Invalid DaggerDistance setting."
     end
 
     local staged = {}
@@ -148,6 +158,7 @@ function ProfileStore:Apply(data)
     if data.LinkColors ~= nil then self.LinkColors = data.LinkColors end
     self.PlayerNamesEnabled = data.PlayerNamesEnabled == true
     self.DaggerEnabled = data.DaggerEnabled == true
+    self.DaggerDistance = data.DaggerDistance or self.Default.DaggerDistance
     return true, "Loaded " .. count .. " categories."
 end
 
@@ -160,10 +171,18 @@ function ProfileStore:Normalize(raw)
         LinkColors = self.Default.LinkColors,
         PlayerNamesEnabled = raw.PlayerNamesEnabled == true,
         DaggerEnabled = raw.DaggerEnabled == true,
+        DaggerDistance = raw.DaggerDistance or self.Default.DaggerDistance,
     }
     if raw.LinkColors ~= nil then merged.LinkColors = raw.LinkColors end
     for kind, style in staged do merged.Categories[kind] = encodeStyle(style) end
     return merged
+end
+
+function ProfileStore:SetDaggerDistance(value)
+    if not validDaggerDistance(value) then return false end
+    self.DaggerDistance = value
+    self:QueueSave()
+    return true
 end
 
 function ProfileStore:Export()
