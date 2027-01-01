@@ -133,8 +133,8 @@ return function(Config, Store, HighlightService)
         elapsed = 0
 
         local namesEnabled = Store.PlayerNamesEnabled and HighlightService.GetMasterEnabled()
-        local daggerEnabled = Store.DaggerEnabled and canPlaytest
-        if Store.DaggerEnabled and not canPlaytest and not checkingOwner and not warnedScope then
+        local daggerEnabled = Store.DaggerEnabled
+        if Store.DaggerEnabled and not warnedScope then
             warnedScope = true
             warn("[VD Visible] Dagger input is available only in Studio or the owner's own playtest.")
         end
