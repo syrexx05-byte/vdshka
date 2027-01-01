@@ -134,10 +134,10 @@ return function(Config, HighlightService, MapTracker)
         end
     end
 
-    local function removeForeignPlayerHighlights(character)
+    local function syncForeignPlayerHighlights(character)
         for _, obj in character:GetDescendants() do
             if obj:IsA("Highlight") and not isOurHighlight(obj) then
-                obj:Destroy()
+                HighlightService.SyncForeignHighlight(obj)
             end
         end
     end
@@ -154,7 +154,7 @@ return function(Config, HighlightService, MapTracker)
             task.defer(function()
                 if session.Character ~= character or not obj:IsDescendantOf(character) then return end
                 if getPlayerKind(player, session) and not isOurHighlight(obj) then
-                    obj:Destroy()
+                    HighlightService.SyncForeignHighlight(obj)
                     -- Restore our own overlay after the foreign one is removed.
                     local h = ownedByModel[character]
                     local kind = h and highlights[h]
@@ -196,7 +196,7 @@ return function(Config, HighlightService, MapTracker)
             return
         end
 
-        removeForeignPlayerHighlights(character)
+        syncForeignPlayerHighlights(character)
         local h = highlight(character, kind)
         session.SurvivorHighlight = kind == "Survivors" and h or nil
         updateMaskLabel(player, session)
@@ -302,7 +302,7 @@ return function(Config, HighlightService, MapTracker)
 
                     if not record.Highlight or record.Highlight.Parent ~= model
                         or ownedByModel[model] ~= record.Highlight then
-                        removeForeignPlayerHighlights(model)
+                        syncForeignPlayerHighlights(model)
                     end
                     record.Highlight = highlight(model, "SCP")
 
@@ -312,7 +312,7 @@ return function(Config, HighlightService, MapTracker)
                             task.defer(function()
                                 if candidates[model] == record and record.Highlight
                                     and obj:IsDescendantOf(model) and not isOurHighlight(obj) then
-                                    obj:Destroy()
+                                    HighlightService.SyncForeignHighlight(obj)
                                     local h = ownedByModel[model]
                                     if h and h.Parent == model and highlights[h] == "SCP" then
                                         applyStyle(h, "SCP")
@@ -423,7 +423,7 @@ return function(Config, HighlightService, MapTracker)
                 if kind == "Survivors" or kind == "Killer" then
                     local h = ownedByModel[character]
                     if not h or h.Parent ~= character or not isOurHighlight(h) then
-                        removeForeignPlayerHighlights(character)
+                        syncForeignPlayerHighlights(character)
                     end
                     h = highlight(character, kind)
                     session.SurvivorHighlight = kind == "Survivors" and h or nil
@@ -449,4 +449,3 @@ return function(Config, HighlightService, MapTracker)
         end,
     }
 end
-
